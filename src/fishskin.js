@@ -109,7 +109,7 @@ mat3 ry(float a){float s=sin(a),c=cos(a);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);}
 mat3 rx(float a){float s=sin(a),c=cos(a);return mat3(1.,0.,0.,0.,c,s,0.,-s,c);}
 mat3 rz(float a){float s=sin(a),c=cos(a);return mat3(c,s,0.,-s,c,0.,0.,0.,1.);}
 void main(){
-  vec3 p=position,n=normal;vD=aD;vC=iC;vUv=uv;float part=aD.x,s=aD.y;
+  vec3 p=position,n=normal;vD=aD;if(aD.x>2.5&&aD.x<3.5)vD.w=iB.x;vC=iC;vUv=uv;float part=aD.x,s=aD.y;
   if(part<1.5&&part>.5||part>2.5&&part<3.5){ // lower jaw
     vec3 q=p-aH;float a=-iB.x*.72;p=aH+rz(a)*q;n=rz(a)*n;
   }else if(part<2.5&&s<uHinge+.03){ // the skull lifts a little when the mouth opens
@@ -170,7 +170,7 @@ export function fishMaterials(gl, sp, fish) {
         c=lit(vW,N,V,k,.55,0.,vec3(0.),.8);
         c+=around(vW,reflect(-V,N))*(.05+.35*pow(1.-max(dot(N,V),0.),4.));
       }else if(part>2.5&&part<3.5){ // inside the mouth
-        c=lit(vW,N,V,vec3(.42,.33,.25),.4,0.,vec3(0.),.42);
+        float op=smoothstep(.10,.45,vD.w);c=lit(vW,N,V,mix(vec3(.050,.046,.024),vec3(.40,.31,.235),op),.3,0.,vec3(0.),mix(.7,.42,op));
       }else{
         vec2 t=vec2(vUv.x/uEnd,vUv.y);vec4 a=texture2D(tSkin,t),f=texture2D(tForm,t);
         float near=1.-smoothstep(.6,2.6,length(cameraPosition-vW));

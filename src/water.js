@@ -26,6 +26,12 @@ function noiseTexture(r) {
   return t
 }
 
+// Random values on a grid of 32 x 32 x 32. The graphics chip blends them, which is much faster than a calculation for each corner.
+function volume(r) {
+  const n = 32, t = new T.Data3DTexture(Uint8Array.from({ length: n ** 3 }, () => r() * 256), n, n, n)
+  t.format = T.RedFormat; t.type = T.UnsignedByteType; t.minFilter = t.magFilter = T.LinearFilter; t.wrapS = t.wrapT = t.wrapR = T.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t
+}
+
 export const MASK = 14 // metres covered by the light mask on the surface
 export const CAU = 3.2 // metres per caustic tile
 const v3 = (x, y, z) => new T.Vector3(x, y, z)
@@ -33,14 +39,14 @@ export const U = {
   uTime: { value: 0 }, uMir: { value: 0 },
   uSun: { value: v3(.2, 1, .1).normalize() }, uSunAir: { value: v3(.2, 1, .1).normalize() },
   uSunCol: { value: v3(3, 2.85, 2.5) }, uSkyCol: { value: v3(.8, .95, 1.05) },
-  uKd: { value: v3(.25, .41, 1.02) }, uC: { value: v3(.30, .445, 1.04) }, uScat: { value: v3(.0185, .0160, .0120) },
-  tCau: { value: null }, tMask: { value: null }, tNoise: { value: noiseTexture(rng(7)) },
+  uKd: { value: v3(.27, .405, .98) }, uC: { value: v3(.31, .437, 1.0) }, uScat: { value: v3(.0066, .0064, .0056) },
+  tCau: { value: null }, tMask: { value: null }, tNoise: { value: noiseTexture(rng(7)) }, tVol: { value: volume(rng(12)) },
   uMaskC: { value: new T.Vector2(0, -3.5) },
   uOcc: { value: Array.from({ length: 10 }, () => new T.Vector4(0, 50, 0, .1)) },
   // Season and weather, set by world.js
   uIce: { value: 0 }, uSnow: { value: 0 }, uPass: { value: 1 }, uPads: { value: 1 }, uPadAge: { value: 0 }, uWeed: { value: 1 }, uWeedAge: { value: 0 }, uFloat: { value: 0 }, uLitter: { value: .2 }, uTree: { value: v3(.035, .07, .022) }, uLeaves: { value: 1 },
   uCloud: { value: 0 }, uNight: { value: 0 }, uRain: { value: 0 }, uSnowfall: { value: 0 }, uWind: { value: .2 }, uWave: { value: 1 }, uDrift: { value: 0 }, uNest: { value: v3(0, 0, 0) },
-  uCamY: { value: -1.1 }, uRip: { value: Array.from({ length: 8 }, () => new T.Vector4(0, 0, -99, 0)) },
+  uPx: { value: .0014 }, uBloom: { value: 0 }, uCamY: { value: -1.1 }, uRip: { value: Array.from({ length: 8 }, () => new T.Vector4(0, 0, -99, 0)) },
 }
 
 export const glsl = /* glsl */`
@@ -48,14 +54,12 @@ uniform float uTime,uMir,uIce,uSnow,uPass,uPads,uPadAge,uWeed,uWeedAge,uFloat,uL
 uniform vec3 uTree,uNest;
 uniform vec3 uSun,uSunAir,uSunCol,uSkyCol,uKd,uC,uScat;
 uniform sampler2D tCau,tMask,tNoise;
+uniform highp sampler3D tVol;
 uniform vec2 uMaskC;
 uniform vec4 uOcc[10];
 const float MASK=${MASK.toFixed(1)},CAU=${CAU.toFixed(1)},PI=3.14159265;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float hash3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
-float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-  return mix(mix(mix(hash3(i),hash3(i+vec3(1,0,0)),f.x),mix(hash3(i+vec3(0,1,0)),hash3(i+vec3(1,1,0)),f.x),f.y),
-   mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x),mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return textureLod(tVol,(i+f+.5)/32.,0.).r;}
 float fbm(vec3 p){return .53*vn(p)+.27*vn(p*2.07+3.1)+.13*vn(p*4.3+7.)+.07*vn(p*8.7);}
 vec3 down(float y){return exp(uKd*min(y,0.));}
 vec2 toSurf(vec3 p){return p.xz-uSun.xz/uSun.y*p.y;}
@@ -77,11 +81,12 @@ vec3 sunAt(vec3 p){
   return uSunCol*exp(uKd*.9*min(p.y,0.)/max(uSun.y,.5))*s*focus(p);
 }
 float skyVis(vec3 p){vec2 m=vec2(p.x-uMaskC.x,uMaskC.y-p.z)/MASK+.5;vec2 e=smoothstep(vec2(.5),vec2(.46),abs(m-.5));return mix(.34,1.,1.-textureLod(tMask,m,4.6).r*e.x*e.y);}
-float phase(float mu){float g=.62;return .30+.42*(1.-g*g)/pow(1.+g*g-2.*g*mu,1.5);}
+// Small particles throw most of the light forward: the water glows around the sun and stays dark away from it.
+float phase(float mu){float g=.66,h=.90;return .26+.40*(1.-g*g)/pow(1.+g*g-2.*g*mu,1.5)+.022*(1.-h*h)/pow(1.+h*h-2.*h*mu,1.5);}
 // Light scattered into a ray of length d. Exact for light that decays with depth.
 vec3 veil(vec3 ro,vec3 rd,float d){
   vec3 k=uC-uKd*rd.y*.97;
-  vec3 src=uScat*(uSkyCol*1.9+uSunCol*.82*phase(dot(rd,uSun)));
+  vec3 src=uScat*(uSkyCol*1.9*mix(.60,1.85,smoothstep(-.45,.95,rd.y))+uSunCol*.82*phase(dot(rd,uSun))); // brighter up, darker down
   return src*exp(uKd*min(ro.y,0.))*(1.-exp(-k*d))/k;
 }
 vec3 far(vec3 p,vec3 d){return veil(p,d,60.);}
@@ -111,7 +116,7 @@ vec3 lit(vec3 p,vec3 N,vec3 V,vec3 alb,float gl,float sil,vec3 tr,float ao){
   vec3 S=sunAt(p),D=down(p.y);
   float nl=dot(N,uSun),sv=skyVis(p);
   vec3 sky=uSkyCol*D*sv*1.55*pow(max(.5+.5*N.y,0.),1.4);
-  vec3 side=far(p,normalize(vec3(N.x,N.y*.25,N.z)+1e-3))*1.5;
+  vec3 side=far(p,normalize(vec3(N.x,N.y*.25,N.z)+1e-3))*2.7;
   vec3 floorUp=(uSunCol*.4+uSkyCol)*D*exp(-uKd*1.1)*vec3(.10,.072,.04)*sv*(.5-.5*N.y);
   vec3 E=(sky+side+floorUp)*ao;
   vec3 c=alb*(S*max(nl,0.)*.95+E);

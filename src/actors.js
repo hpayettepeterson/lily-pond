@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { U, glsl, FLOOR, rippleAt } from './water.js'
-import { floorY, LOG, ROCKS } from './pond.js'
+import { floorY, LOG, ROCKS } from './ground.js'
 const { sin, cos, PI, hypot, max, min, exp, abs, sqrt, atan2, asin } = Math
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 export const clamp = (x, a, b) => max(a, min(b, x)), mix = (a, b, t) => a + (b - a) * t, ss = T.MathUtils.smoothstep

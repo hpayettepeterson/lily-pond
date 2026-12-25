@@ -18,18 +18,18 @@ const blank = new T.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = tr
 const maskCam = new T.OrthographicCamera(-MASK / 2, MASK / 2, MASK / 2, -MASK / 2, .1, 30); maskCam.position.set(U.uMaskC.value.x, 12, U.uMaskC.value.y); maskCam.up.set(0, 0, -1); maskCam.lookAt(U.uMaskC.value.x, 0, U.uMaskC.value.y); maskCam.layers.set(2)
 cam.layers.set(0); mirCam.layers.set(1)
 const post = new Post(gl, cam)
-scene.add(makeBackdrop(), makeSurface(mirRT.texture, mirM), makePond(), makeMotes())
+scene.add(makeBackdrop(), makeSurface(mirRT.texture, mirM), makePond(gl), makeMotes())
 const life = makeLife(scene, cam, q, gl)
 
 const top = Math.min(devicePixelRatio || 1, 1.3)
-let scale = top, slow = 0, calm = 0, wait = 15, raised = false, dirty = false, t = +(q.get('t') || 40)
+let look = 0, scale = top, slow = 0, calm = 0, wait = 15, raised = false, dirty = false, t = +(q.get('t') || 40)
 const manual = q.has('manual')
 const world = new World(q, (env, soft) => queueMicrotask(() => life.season(env, soft))), fin = post.final.mat.uniforms
 function relight(dt) { const e = world.step(dt); fin.exposure.value = world.exposure; fin.night.value = world.night; life.weather(e) }
 const clearView = q.has('clear') && (() => { U.uC.value.setScalar(.02); U.uKd.value.setScalar(.02); U.uScat.value.setScalar(.004); fin.exposure.value = .62 })
 function resize() {
   const w = innerWidth, h = innerHeight; gl.setPixelRatio(scale); gl.setSize(w, h, false)
-  cam.aspect = w / h; cam.fov = w < h ? 70 : 62; cam.updateProjectionMatrix()
+  cam.aspect = w / h; cam.fov = w < h ? 84 : 70; look = w < h ? .13 : 0; cam.updateProjectionMatrix(); U.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / (h * scale)
   const a = Math.round(w * scale), b = Math.round(h * scale); post.size(a, b); mirRT.setSize(a >> 1, b >> 1)
 }
 // A new size empties the picture. So the size changes only just before the next picture is drawn, never after it: the screen must not turn black.
@@ -40,7 +40,7 @@ canvas.addEventListener('webglcontextrestored', () => location.reload())
 function draw() {
   if (dirty) { dirty = false; resize() }
   U.uTime.value = t
-  cam.position.set(.012 * Math.sin(t * .23), -1.12 + .010 * Math.sin(t * .31), .012 * Math.sin(t * .17)); cam.rotation.set(.175 + .003 * Math.sin(t * .27), .004 * Math.sin(t * .19), .003 * Math.sin(t * .21)); cam.updateMatrixWorld()
+  cam.position.set(.012 * Math.sin(t * .23), -1.12 + .010 * Math.sin(t * .31), .012 * Math.sin(t * .17)); cam.rotation.set(.25 + .003 * Math.sin(t * .27), look + .004 * Math.sin(t * .19), .003 * Math.sin(t * .21)); cam.updateMatrixWorld()
   if (q.has('free') || q.has('follow')) life.freeCam?.(cam)
   caustics.render(gl)
   gl.setClearColor(0, 0)

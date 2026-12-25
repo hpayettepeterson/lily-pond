@@ -2,7 +2,7 @@ import * as T from 'three'
 import { U, glsl } from './water.js'
 
 // One lighting model for every surface under water. Each caller supplies the shape and the colour.
-export function mat({ v = '', vd = '', f = '', fd = '', post = '', uniforms = {}, side = T.DoubleSide, transparent = false, a2c = false, depthWrite = true, solid = false, ...rest }) {
+export function mat({ v = '', vd = '', f = '', fd = '', post = '', uniforms = {}, side = T.DoubleSide, transparent = false, a2c = false, depthWrite = true, solid = false, bulk = false, ...rest }) {
   return new T.ShaderMaterial({
     uniforms: { ...U, ...uniforms }, side, transparent, alphaToCoverage: a2c, depthWrite, ...rest,
     vertexShader: glsl + `
@@ -28,12 +28,13 @@ export function mat({ v = '', vd = '', f = '', fd = '', post = '', uniforms = {}
         cut(vW);
         vec3 N=normalize(vN),V=normalize(cameraPosition-vW);
         ${solid ? 'if(uMir>.5&&uMir<1.5&&dot(N,V)<0.)discard;' : ''} // no view into a floating body from above
-        if(dot(N,V)<0.)N=-N;
-        vec3 alb=vec3(.2),tr=vec3(0.);float gl=.1,sil=0.,ao=1.,alpha=1.;
+        ${bulk ? 'N=normalize(N+V*max(0.,.04-dot(N,V)));' : 'if(dot(N,V)<0.)N=-N;'}
+        vec3 alb=vec3(.2),tr=vec3(0.);float gl=.1,sil=0.,ao=1.,alpha=1.,cov=1.;
         ${f}
         vec3 c=lit(vW,N,V,alb,gl,sil,tr,ao);
         ${post}
-        gl_FragColor=vec4(fog(c,vW),alpha);
+        c=fog(c,vW);if(cov<1.)c=mix(far(cameraPosition,-V),c,max(cov,0.)); // a thread thinner than a pixel lets the water behind it through
+        gl_FragColor=vec4(c,alpha);
       }`
   })
 }

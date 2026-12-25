@@ -24,7 +24,7 @@ export class Post {
         vec3 L=vec3(0.),src=uScat*uSunCol*phase(dot(rd,uSun));const int N=18;float ds=d/float(N);
         for(int i=0;i<N;i++){float s=(float(i)+j)*ds;vec3 p=cameraPosition+rd*s;
           float v=pads(toSurf(p),2.2+min(1.6,-p.y))*focus(p);
-          L+=src*down(p.y)*exp(-uC*s)*(v-1.)*ds;}
+          float k=v-1.;L+=src*down(p.y)*exp(-uC*s)*(k<0.?k:k*2.4)*ds;}
         gl_FragColor=vec4(L,z);
       }`)
     this.blur = pass({ t: { value: null }, s: { value: new T.Vector2() }, k: { value: 0 } }, `uniform sampler2D t;uniform vec2 s;uniform float k;
@@ -53,12 +53,12 @@ export class Post {
         c+=ray/rw;
         c=max(c,0.)*exposure;
         vec2 v=(u-.5)*vec2(1.,.82);c*=1.-.62*dot(v,v)*1.5;
-        float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,mix(1.02,.6,night));
+        float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,mix(mix(.80,.92,smoothstep(.0,.45,l)),.55,night));
         c=curve(c);
-        c=mix(c,c*c*(3.-2.*c),.42);
+        c=mix(c,c*c*(3.-2.*c),.58);
         c=pow(c,vec3(1./2.2));
         float g=fract(sin(dot(gl_FragCoord.xy+fract(time)*61.,vec2(12.9898,78.233)))*43758.5453);
-        c+=(g-.5)*.020*(1.-.5*l);
+        c+=(g-.5)*.020*(1.-.5*min(l,1.));
         gl_FragColor=vec4(c,1.);
       }`)
     this.f = 0
@@ -88,7 +88,7 @@ export class Post {
 }
 
 // Fine drifting matter and water fleas.
-export function makeMotes(n = 3200) {
+export function makeMotes(n = 6500) {
   const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3])
   let s = 3; const r = () => (s = s * 16807 % 2147483647) / 2147483647
   g.setAttribute('sd', new T.InstancedBufferAttribute(Float32Array.from({ length: n * 4 }, r), 4)); g.instanceCount = n
@@ -104,13 +104,14 @@ export function makeMotes(n = 3200) {
         p.y+=flea*(.018*abs(sin(uTime*2.6+sd.x*90.))+.05*sin(uTime*.4+sd.z*30.));
         p=mod(p,box)+vec3(-2.6,-2.3,-4.7);
         float d=length(p-cameraPosition),near=smoothstep(.20,.42,d);
-        float size=mix(.0007,.0021,pow(fract(sd.w*91.),3.))*(1.+flea*.35),coc=abs(1.-d/1.6)*.0021*min(1.,1.6/d)*d;
+        float big=pow(fract(sd.w*91.),7.),size=mix(.00034,.0011,big)*(1.+flea*.4),coc=abs(1.-d/1.6)*.0017*min(1.,1.6/d)*d;
         float R=size+coc,k=size*size/(R*R);
         vec3 L=sunAt(p)*(.24+.35*phase(dot(normalize(p-cameraPosition),uSun)))+uSkyCol*down(p.y)*.34;
-        c=vec4(L*vec3(1.5,1.25,.8)*exp(-uC*d),1.)*min(1.,pow(k,.8)*.8)*near*smoothstep(0.,-.03,p.y);
-        gl_Position=projectionMatrix*(viewMatrix*vec4(p,1.)+vec4(position.xy*R*1.25,0.,0.));
+        c=vec4(L*vec3(1.5,1.25,.8)*mix(1.,.42,smoothstep(.15,.7,big))*exp(-uC*d),1.)*min(1.,pow(k,.8)*.8)*mix(1.,.6,smoothstep(.15,.7,big))*near*smoothstep(0.,-.03,p.y);
+        float an=sd.x*50.+uTime*(.1+.3*sd.y),st=mix(1.,.35+.65*sd.z,step(.4,fract(sd.y*53.)));vec2 o=position.xy*vec2(1.,st);o=vec2(o.x*cos(an)-o.y*sin(an),o.x*sin(an)+o.y*cos(an));
+        gl_Position=projectionMatrix*(viewMatrix*vec4(p,1.)+vec4(o*R*1.7,0.,0.));
       }`,
-    fragmentShader: `varying vec2 q;varying vec4 c;void main(){float a=1.-smoothstep(.55,1.,length(q));gl_FragColor=c*a;}`
+    fragmentShader: `varying vec2 q;varying vec4 c;void main(){float r=dot(q,q);float a=exp(-r*3.6)*(1.-smoothstep(.7,1.,r));gl_FragColor=c*a;}`
   }))
   m.frustumCulled = false; m.renderOrder = 20
   return m

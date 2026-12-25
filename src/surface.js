@@ -11,7 +11,7 @@ export function makeSurface(mirrorTex, mirrorMat) {
       varying vec3 vW;uniform sampler2D tMir;uniform mat4 uMirM;uniform vec4 uRip[8];
       vec3 sky(vec3 d){
         float e=d.y;
-        vec3 c=mix(vec3(1.12,1.12,1.05),vec3(.42,.66,1.),smoothstep(.0,.9,e))*uSkyCol*2.1;
+        vec3 c=mix(vec3(1.12,1.12,1.05),vec3(.34,.60,1.),smoothstep(.0,.9,e))*uSkyCol*1.55;
         float mu=max(dot(d,uSunAir),0.);
         c+=uSunCol*(.35*pow(mu,10.)+1.1*pow(mu,90.)+26.*smoothstep(.9994,.9999,mu));
         float cl=texture2D(tNoise,d.xz/(d.y+.25)*.11+uTime*.0004).r;
@@ -19,12 +19,16 @@ export function makeSurface(mirrorTex, mirrorMat) {
         c=mix(c,uSkyCol*mix(1.5,.95,uRain)*(.62+.75*cl),smoothstep(.5,1.,uCloud));c*=mix(1.,.20,uNight);
         // Shoreline trees: pine and maple against the sky.
         float a=atan(d.x,d.z);
-        float t=.15+.09*texture2D(tNoise,vec2(a*.35,.2)).g+.10*texture2D(tNoise,vec2(a*1.7,.6)).r;
-        float kind=smoothstep(.44,.56,texture2D(tNoise,vec2(a*1.3,.83)).b),hue=texture2D(tNoise,vec2(a*2.7,.37)).a;
+        float t=.10+.10*texture2D(tNoise,vec2(a*.35,.2)).g+.05*texture2D(tNoise,vec2(a*1.7,.6)).r,sf=.005+.03*smoothstep(.30,.0,e),in1=smoothstep(-sf,sf,t-e);
+        float kind=smoothstep(.40,.60,texture2D(tNoise,vec2(a*.9,.83)).b),hue=texture2D(tNoise,vec2(a*2.7,.37)).a;
+        for(int i=0;i<3;i++){float w=.050+.021*float(i),x=a/w+float(i)*3.7,id=floor(x),h=hash(vec2(id,float(i)+3.)),q=abs(fract(x)-.5+.3*(hash(vec2(id,7.))-.5))*w;
+          // A pine is a cone with layers of branches. Broad trees have round crowns.
+          float top=.13+.17*h,lay=.72+.56*abs(fract(e*(34.+20.*h)+h)-.5),pine=top-q*(3.4+2.*h)/lay,crown=.10+.12*h+.055*sqrt(max(0.,1.-pow(q/(w*.62),2.)))+.03*(texture2D(tNoise,vec2(a*5.,.3+h)).g-.5);
+          in1=max(in1,smoothstep(-sf,sf,(kind<.5?pine:crown)-e));}
         vec3 broad=uTree*mix(vec3(.75,1.25,.8),vec3(1.25,.8,.9),hue);
         vec3 leaf=mix(vec3(.022,.045,.020),broad,kind)*(uSunCol*.5+uSkyCol)*(.6+.9*texture2D(tNoise,vec2(a*3.,e*4.)).b);
         leaf=mix(leaf,c,kind*(1.-uLeaves)*.7*smoothstep(.02,.12,e)); // bare branches let the sky through
-        return mix(leaf,c,smoothstep(t-.012,t+.03,e));
+        return mix(c,leaf,in1);
       }
       // Rings from raindrops. Each cell holds one drop at a time.
       vec2 rain(vec2 q,float t){
@@ -81,12 +85,13 @@ export function makeSurface(mirrorTex, mirrorMat) {
         vec4 pr=uMirM*vec4(vW+vec3(sl.x,0.,sl.y)*.9,1.);
         vec2 mu=pr.xy/pr.w*.5+.5;
         vec3 back=far(vec3(vW.x,0.,vW.z),R);
-        vec4 mt=texture2D(tMir,clamp(mu,.002,.998));
+        // Small waves draw a reflection out, more so the farther away it is.
+        float sm=.0010+.0050*smoothstep(1.,6.,d);vec4 mt=vec4(0.);for(int i=-2;i<=2;i++)mt+=texture2D(tMir,clamp(mu+vec2(.4*(mod(float(i)+2.,2.)-.5),float(i))*sm*(1.-uIce*.7),.002,.998))*.2;
         vec3 refl=mt.rgb+back*(1.-mt.a);
         vec3 c=mix(T,refl,F);
         // Pollen and small bubbles held on the film.
-        float sp=smoothstep(.78,.86,texture2D(tNoise,vW.xz*3.1+uTime*.002).a)*smoothstep(.62,.8,texture2D(tNoise,vW.xz*.6).r)*fine;
-        c=mix(c,uSkyCol*.5,sp*.5*(1.-uIce));
+        float sp=smoothstep(.76,.86,texture2D(tNoise,vW.xz*7.3+uTime*.002).a)*smoothstep(.56,.8,texture2D(tNoise,vW.xz*.6).r)*fine;
+        c=mix(c,uSkyCol*.36,sp*.13*(1.-uIce));
         if(uSnowfall>.01&&d<4.){vec2 g=vW.xz/.045,id=floor(g);float h=hash(id),tt=uTime*.55+h*7.,n=floor(tt);vec2 o=fract(g)-vec2(hash(id+n),hash(id+n+4.))*.6-.2;c+=uSkyCol*.9*smoothstep(.10,.03,length(o))*step(hash(id+n*1.9),uSnowfall*.30)*(1.-fract(tt));}
         if(uIce>.5){
           vec2 i=vW.xz;float sn=snowAt(i),warp=texture2D(tNoise,i*.4).r-.5,milk=texture2D(tNoise,i*.9).g;

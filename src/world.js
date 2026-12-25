@@ -10,7 +10,7 @@ const key = (t, d) => { for (let i = 1; i < t.length; i++) if (d <= t[i][0]) { c
 const YEAR = {
   pads: [[0, 0], [118, 0], [135, .34], [150, .66], [170, 1], [235, 1], [262, .8], [285, .5], [305, .12], [320, 0], [366, 0]],
   padAge: [[0, -1], [140, -1], [156, -.4], [172, 0], [235, .1], [270, .7], [292, 1], [366, 1]],
-  weed: [[0, .06], [110, .08], [140, .46], [170, .9], [190, 1], [250, 1], [285, .7], [315, .2], [340, .06], [366, .06]],
+  weed: [[0, .20], [100, .14], [140, .46], [170, .9], [190, 1], [250, 1], [285, .7], [315, .34], [340, .24], [366, .20]],
   weedAge: [[0, 1], [95, .8], [115, 0], [245, 0], [292, .9], [320, 1], [366, 1]],
   floating: [[0, 0], [262, 0], [275, .4], [288, 1], [305, .8], [325, .15], [340, 0], [366, 0]],
   litter: [[0, .8], [100, .6], [180, .2], [262, .2], [290, .8], [310, 1], [366, .8]],
@@ -77,8 +77,9 @@ async function fetchWeather() {
 }
 
 const vS = new T.Vector3()
-const aim = (alt, az) => { // direction in air and, after refraction, in the water. The view faces north-west across the pond.
-  const h = max(alt, .05), a = az + .55; vS.set(-sin(a) * cos(h), sin(h), cos(a) * cos(h)); U.uSunAir.value.copy(vS); U.uSun.value.set(vS.x / 1.333, Math.sqrt(1 - (1 - vS.y ** 2) / 1.777), vS.z / 1.333).normalize()
+const VIEW = 58 * D // the view faces south-west across the pond: most of the day the sun stands in front of the eye, to one side
+const aim = (alt, az) => { // direction in air and, after refraction, in the water
+  const h = max(alt, .05), a = az - VIEW; vS.set(sin(a) * cos(h), sin(h), -cos(a) * cos(h)); U.uSunAir.value.copy(vS); U.uSun.value.set(vS.x / 1.333, Math.sqrt(1 - (1 - vS.y ** 2) / 1.777), vS.z / 1.333).normalize()
 }
 const lum = c => c.x * .3 + c.y * .6 + c.z * .1
 
@@ -133,7 +134,7 @@ export class World {
     vS.set(.95, .96, .95).multiplyScalar(day * (.30 + .75 * s)); c.lerp(vS, .9 * thick).multiplyScalar(dim)
     // Moon. A chosen season always has a high, nearly full moon.
     const m = S.moon, own = this.season !== 'now', lit = own ? .95 : m.lit, up = own ? 1 : ss(m.alt, -.04, .35), k = ss(1 - day, .5, 1) * up * lit ** 1.4
-    if (day < .5) { own ? aim(1.0, -.95) : aim(m.alt, m.az); U.uSunCol.value.set(.125, .135, .145).multiplyScalar(k * beam) }
+    if (day < .5) { own ? aim(.95, VIEW + .55) : aim(m.alt, m.az); U.uSunCol.value.set(.125, .135, .145).multiplyScalar(k * beam) }
     const glow = (1 - day) * (.030 + up * lit ** 1.4 * .040 * (1 - .35 * w.cloud)); c.x += glow * .82; c.y += glow; c.z += glow * 1.2
     c.addScalar(this.flash * .55 * (1 - .5 * ss(day, 0, 1)))
     // Ice and snow keep most of the light out.
@@ -143,7 +144,7 @@ export class World {
     const murk = env.murk * (1 + .16 * w.rain * w.rain); U.uKd.value.copy(this.base.kd).multiplyScalar(murk); U.uC.value.copy(this.base.c).multiplyScalar(murk)
     // The eye adapts, but not completely: bad weather and dusk stay darker.
     this.dim = U.uNight.value = 1 - day; const E = lum(U.uSkyCol.value) * 1.9 + lum(U.uSunCol.value) * (env.iced ? .55 : 1), away = ss(U.uSun.value.z, -.25, .3) * s * beam
-    this.exposure = min(34, 1.42 * pow(4.6 / max(E, 1e-3), .55) * (1 + 1.7 * this.dim)) * (1 + .4 * away) * (1 + .15 * this.flash); this.night = 1 - day
+    this.exposure = min(40, 2.75 * pow(4.6 / max(E, 1e-3), .55) * (1 + 1.5 * this.dim) * (env.iced ? 1.25 : 1)) * (1 + .4 * away) * (1 + .15 * this.flash); this.night = 1 - day; U.uBloom.value = ss(this.h, 6.5, 9) * (1 - ss(this.h, 14.5, 17)) * (1 - .8 * ss(w.rain, .2, .8))
     return { ...env, ...w, day, s: s * beam, dark: 1 - day * (.3 + .7 * s) * (1 - .3 * thick) * (.45 + .55 * pass) }
   }
 }
