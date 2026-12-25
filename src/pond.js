@@ -231,19 +231,20 @@ function weedGeo(r, H, kind) {
     for (let k = 0; k < 15; k++) { const a = k / 15 * 6.28 + R1(.2), L = H * mix(.6, 1.1, r()); strip(new T.Vector3(.004 * cos(a), 0, .004 * sin(a)), { hd: a, el: mix(.5, 1.25, r()), arch: mix(.5, 1.3, r()), L, W: .0026, n: 7, id: 1, y: .5, age: .25 + .6 * r(), fold: .3, shape: t => 1 - t ** 1.6 * .95 }) }
   } else { // Common bladderwort: fine forked threads around a floating stem
     const c = t => new T.Vector3(H * (t - .5), .05 * sin(t * 5), .07 * sin(t * 6.5))
-    for (let i = 0; i < 84; i++) { const t = i / 84, p = c(t), L = (.020 * sin(PI * min(1, .10 + t * .9)) ** .5 + .004) * mix(.8, 1.2, r()); for (let k = 0; k < 7; k++) {
-      const hd = PI / 2 * (k % 2 ? 1 : -1) + R1(.9), el = R1(1.4), o = { hd, el, arch: .5 * r(), L, W: .00032, n: 3, id: 3, y: t, age: r(), curl: R1(.8), shape: q => 1 - .6 * q }; strip(p, o)
-      const m = p.clone().add(new T.Vector3(cos(hd) * cos(el), sin(el), sin(hd) * cos(el)).multiplyScalar(L * .45)); strip(m, { ...o, hd: hd + .7, L: L * .6, n: 2 }); strip(m, { ...o, el: el + .7, L: L * .55, n: 2 })
-      if (r() < .18) strip(m, { hd: r() * 6.28, el: -1.2, arch: 0, L: .0026, W: .0010, n: 3, id: 4, y: t, age: r(), shape: q => sin(PI * (.1 + .85 * q)) }) } }
+    for (let i = 0; i < 84; i++) { const t = i / 84, p = c(t), L = (.020 * sin(PI * min(1, .10 + t * .9)) ** .5 + .004) * mix(.8, 1.2, r()); for (let k = 0; k < 4; k++) {
+      const hd = PI / 2 * (k % 2 ? 1 : -1) + R1(.9), el = R1(1.4), o = { across: [-1, 1], hd, el, arch: .5 * r(), L, W: .00032, n: 2, id: 3, y: t, age: r(), curl: R1(.8), shape: q => 1 - .6 * q }; strip(p, o)
+      const m = p.clone().add(new T.Vector3(cos(hd) * cos(el), sin(el), sin(hd) * cos(el)).multiplyScalar(L * .45)); strip(m, { ...o, hd: hd + .7, L: L * .6, n: 1 }); strip(m, { ...o, el: el + .7, L: L * .55, n: 1 })
+      if (r() < .3) strip(m, { hd: r() * 6.28, el: -1.2, arch: 0, L: .0026, W: .0010, n: 3, id: 4, y: t, age: r(), shape: q => sin(PI * (.1 + .85 * q)) }) } }
     for (let i = 0; i < 28; i++) { const A = c(i / 28), B = c((i + 1) / 28).sub(A); strip(A, { hd: atan2(B.z, B.x), el: atan2(B.y, hypot(B.x, B.z)), arch: 0, L: B.length(), W: .0010, n: 1, id: 2, y: i / 28, age: .3, shape: () => 1 }) }
   }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('ext', new T.Float32BufferAttribute(ext, 4)); g.setAttribute('off', new T.Float32BufferAttribute(off, 4)); g.setIndex(idx); g.computeVertexNormals(); return g
 }
 function makeWeeds(r) {
   const g = new T.Group()
-  const m = mat({ vd: 'attribute vec4 ext,sd;attribute vec4 off;uniform float uPx;varying vec2 vA;', v: `
+  // The threads of the bladderwort lie over each other: many threads are dense, few threads let the water through.
+  const [m, soft] = [false, true].map(soft => mat({ transparent: soft, depthWrite: !soft, vd: 'attribute vec4 ext,sd;attribute vec4 off;uniform float uPx;varying vec2 vA;', v: `
       // Threads thinner than a pixel are drawn one pixel wide and fainter, so that they do not break up into dots.
-      vec3 O=mat3(M)*off.xyz;float wd=max(1e-6,off.w*length(M[0].xyz)),need=uPx*.70*distance(P,cameraPosition),k=ext.y<.5?1.:max(1.,need/wd);P+=O*(k-1.);vA=vec2(ext.y<.5?1.:clamp(wd/need*1.7,.16,1.),ext.z);
+      vec3 O=mat3(M)*off.xyz;float wd=max(1e-6,off.w*length(M[0].xyz)),need=uPx*.70*distance(P,cameraPosition),k=ext.y<.5?1.:max(1.,need/wd);P+=O*(k-1.);vA=vec2(ext.y<.5?1.:clamp(wd/need*1.7,${soft ? '.04' : '.16'},1.),ext.z);
       float h=max(0.,P.y-M[3].y),b=sd.w;
       vec2 sw=vec2(sin(uTime*.42+sd.x*30.+h*1.6),cos(uTime*.35+sd.y*30.+h*1.4));
       P.xz+=(sw*.045+vec2(.05*sin(uTime*.09),.03))*h*h*(1.-b)+sw*.02*b;
@@ -267,10 +268,10 @@ function makeWeeds(r) {
       }else if(kd<1.5){float mid=smoothstep(.35,.10,abs(s));alb=mix(vec3(.040,.060,.018),vec3(.070,.052,.022),age)*mix(.8,1.2,mott);tr=mix(vec3(.070,.105,.018),vec3(.085,.058,.014),age)*(1.-.3*mid);
         float film=smoothstep(.35,.8,dirt*.6+age*.5+.15*t);alb=mix(alb,vec3(.085,.070,.042),film*.65);tr*=1.-.55*film;gl=.25;}
       else if(kd<2.5){alb=mix(vec3(.060,.050,.020),vec3(.075,.036,.020),sd);tr=alb*.3;}
-      else if(kd<3.5){alb=mix(vec3(.052,.058,.020),vec3(.060,.040,.018),age);tr=alb*1.1;}
+      else if(kd<3.5){float young=smoothstep(.45,1.,vX.y);alb=mix(mix(vec3(.050,.050,.019),vec3(.064,.040,.018),age),vec3(.046,.080,.016),young*.8)*mix(.55,1.45,sd);tr=alb*mix(1.2,1.9,young);}
       else{alb=vec3(.060,.052,.026);tr=vec3(.075,.050,.020);}
-      cov=vA.x;ao=mix(.55,1.,smoothstep(0.,.35,vX.y))*mix(.8,1.,.5+.5*up);` })
-  const add = (kind, H, spots, seeds = 1) => { for (let k = 0; k < seeds; k++) { const L = spots.filter((_, i) => i % seeds === k); if (!L.length) continue; const geo = weedGeo(r, H * mix(.9, 1.1, r()), kind); attr(geo, 'sd', 4, L.flatMap(() => [r(), r(), kind === 3 ? 2 : r(), kind === 2 ? 1 : 0])); g.add(instanced(geo, m, L)) } }
+      ${soft ? 'alpha=min(1.,vA.x*(kd>2.5&&kd<3.5?mix(3.4,1.25,t)*mix(.55,1.15,vX.y)*mix(.6,1.3,fract(sd*7.)):1.5));if(kd<2.5)alb*=.55;' : 'cov=vA.x;ao=mix(.55,1.,smoothstep(0.,.35,vX.y))*mix(.8,1.,.5+.5*up);'}` }))
+  const add = (kind, H, spots, seeds = 1) => { for (let k = 0; k < seeds; k++) { const L = spots.filter((_, i) => i % seeds === k); if (!L.length) continue; const geo = weedGeo(r, H * mix(.9, 1.1, r()), kind); attr(geo, 'sd', 4, L.flatMap(() => [r(), r(), kind === 3 ? 2 : r(), kind === 2 ? 1 : 0])); g.add(instanced(geo, kind === 2 ? soft : m, L)) } }
   const patch = (cx, cz, R, n, y = 0) => Array.from({ length: n }, () => { const a = r() * 6.28, q = sqrt(r()) * R, x = cx + cos(a) * q, z = cz + sin(a) * q; return { p: [x, floorY(x, z) - .01 + y, z], r: [0, r() * 6.28, 0], s: .75 + .45 * r() } })
   add(0, 1.15, [...patch(-1.75, -2.25, .46, 8), ...patch(2.5, -4.1, .7, 6)], 4)
   add(0, .8, [...patch(-1.30, -1.85, .26, 4), ...patch(-2.7, -2.9, .6, 9), ...patch(1.9, -3.7, .5, 6), ...patch(-.2, -5.6, .9, 7)], 4)

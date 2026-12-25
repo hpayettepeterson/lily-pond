@@ -148,7 +148,7 @@ ${bumpGLSL}
 vec3 wet(vec3 N,vec3 V,vec3 alb,float gl,float sil,float ao,vec3 tr){
   vec3 c=lit(vW,N,V,alb,gl,0.,tr,ao);
   // Guanine plates stand upright in the skin and mirror the water at eye level.
-  vec3 Q=normalize(mix(N,vS*sign(dot(vS,N)),.55));
+  vec3 Q=normalize(mix(N,vS*sign(dot(vS,N)),.55));sil*=smoothstep(.0,.22,dot(Q,V)); // a plate that looks away mirrors nothing
   vec3 e=around(vW,reflect(-V,Q))*2.4+sunAt(vW)*.10*pow(max(dot(normalize(uSun+V),Q),0.),9.);
   return mix(c,e*mix(vec3(.75),alb*3.2,.55)*ao,sil);
 }`
