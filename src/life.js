@@ -35,10 +35,10 @@ export function makeLife(scene, cam, q, gl) {
   const bass = [new Bass(.47, 0), null, new Bass(.23, 2)]
   const W = { bass, fx, dark: 0, act: 1, gloom: 0, iced: false, here: {}, t: 0, edge: (z, m = .5) => abs(z) * tan(cam.fov * PI / 360) * cam.aspect + m }
 
-  // White perch in the middle of the pond
+  // White perch in the middle of the pond. They stay active all winter. Behind the glass of the Waterline view (W.close) they then pass nearer, where one can see them.
   W.perch = new School(16, i => new Fish({ L: R(.165, .235), pos: V(-4.5 + R(-.4, .4), -1.1 + R(-.2, .2), -3.2 + R(-.4, .4)), glide: true, turn: 2.4, tau: .18, breath: 1.4, stride: .68, tone: .3 + .5 * R() }), {
     sep: 1.05, spread: .55, speed: 1.35, feed: .035, align: 1.1,
-    brain: roam(() => { const s = R() < .5 ? 1 : -1, near = R() < .45 ? -1.9 : -2.7, dy = W.perch.depth || 0; return [[s * -W.edge(-3.4, .4), -1.0, -3.4], [s * -.9, R(-1.35, -.8), near - .3], [s * .6, R(-1.3, -.7), near], ...(R() < .4 ? [[s * 1.1, -1.1, -3.4], [s * -.5, -1.3, -3.2], [s * .8, -.9, -2.6]] : []), [s * W.edge(-3, .9), -1.1, -3.2], ...(R() < .35 ? [[s * W.edge(-4.2, .8), -1.4, -4.6]] : [])].map(([x, y, z]) => [x, y + dy, z]) })
+    brain: roam(() => { const s = R() < .5 ? 1 : -1, near = R() < .45 ? -1.9 : -2.7, dy = W.perch.depth || 0; if (W.close && W.act < .4 && R() < .7) return [[s * -W.edge(-2.7, .5), -1.2, -2.7], [s * -.8, R(-1, -.75), -1.8], [s * .4, R(-.8, -.5), R(-1.5, -1.2)], [s * W.edge(-2.2, .9), -1, -2.2], [s * W.edge(-4, .8), -1.4, -4.4]]; return [[s * -W.edge(-3.4, .4), -1.0, -3.4], [s * -.9, R(-1.35, -.8), near - .3], [s * .6, R(-1.3, -.7), near], ...(R() < .4 ? [[s * 1.1, -1.1, -3.4], [s * -.5, -1.3, -3.2], [s * .8, -.9, -2.6]] : []), [s * W.edge(-3, .9), -1.1, -3.2], ...(R() < .35 ? [[s * W.edge(-4.2, .8), -1.4, -4.6]] : [])].map(([x, y, z]) => [x, y + dy, z]) })
   })
   // This summer's young bass. Three loose groups stay close to the lilies, the weed and the sunken trunk.
   const HOMES = [[[-1.0, -.50, -1.95], [-1.45, -.38, -2.3], [-.65, -.62, -1.7], [-1.9, -.6, -2.6], [-.3, -.45, -2.1]], [[1.5, -.55, -2.9], [1.05, -.75, -2.3], [.4, -.45, -2.4], [1.9, -.5, -2.6]], [[-.45, -1.25, -1.6], [-1.05, -1.15, -2.1], [.30, -1.38, -1.7], [-3.1, -1.25, -2.7], [-.2, -1.05, -2.3]]]

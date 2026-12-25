@@ -128,6 +128,7 @@ export class World {
   allowed(n) { const w = WEATHER[n], usual = typical(this.env.doy).t; return !(w.cold && min(this.env.air, usual) > 4) && !(w.warm && max(this.env.air, usual) < 5) }
   get h() { return this.hour === 'now' ? pondClock().h : this.hour }
   step(dt) {
+    if (!this.env.iced) U.uDrift.value += dt * this.w.wind * .004 // leaves on the water move with about 2 per cent of the wind speed
     this.t += dt; const g = this.sky(), k = 1 - exp(-dt / 1.1); for (const n in g) this.w[n] += (g[n] - this.w[n]) * k
     this.nextFlash -= dt; if (this.nextFlash < 0) { this.nextFlash = 9 + 18 * Math.random(); if (this.w.storm > .6 && !this.quiet) this.flash = 1 } this.flash *= exp(-dt / .22)
     return this.light()
@@ -150,7 +151,7 @@ export class World {
     // Ice and snow keep most of the light out.
     const pass = env.iced ? mix(.62, .10, ss(env.snow, 0, .95)) : 1; U.uPass.value = pass; c.multiplyScalar(pass)
     U.uCloud.value = max(w.cloud * .55, thick); U.uRain.value = env.iced ? 0 : w.rain; U.uSnowfall.value = env.iced ? 0 : w.snow; U.uWind.value = env.iced ? 0 : w.wind
-    U.uWave.value = env.iced ? 0 : .30 + 2.0 * w.wind ** 1.25; U.uDrift.value += env.iced ? 0 : w.wind * .0009
+    U.uWave.value = env.iced ? 0 : .30 + 2.0 * w.wind ** 1.25
     const murk = env.murk * (1 + .16 * w.rain * w.rain); U.uKd.value.copy(this.base.kd).multiplyScalar(murk); U.uC.value.copy(this.base.c).multiplyScalar(murk)
     // The eye adapts, but not completely: bad weather and dusk stay darker.
     this.dim = U.uNight.value = 1 - day; const E = lum(U.uSkyCol.value) * 1.9 + lum(U.uSunCol.value) * (env.iced ? .55 : 1), away = ss(U.uSun.value.z, -.25, .3) * s * beam

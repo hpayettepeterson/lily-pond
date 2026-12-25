@@ -92,6 +92,7 @@ function eagle() {
 }
 
 export function line({ scene, cam, gl, life, world, change, canvas }) {
+  life.W.close = true // the eye is close to the surface: in cold water some fish must pass near it
   U.uPadLight.value = .45; world.low = [.25, VIEW + .36] // in a chosen season the moon stands low over the trees
   const W = life.W, s = paintShore(), A = { tShore: { value: s.full }, tBare: { value: s.bare }, uStar: { value: new T.Matrix3() }, uMilky: { value: 0 }, uLod: { value: 1.6 }, uAlt: { value: .5 }, uCover: { value: 0 }, uFog: { value: 0 }, uMoon: { value: .9 }, uSlab: { value: new T.Vector2() } }
   const air = new T.PerspectiveCamera(70, 1, .05, 400), mir = new T.PerspectiveCamera(), M = new T.Matrix4(); air.layers.set(3); air.layers.enable(4); mir.layers.set(3)
@@ -156,7 +157,7 @@ export function line({ scene, cam, gl, life, world, change, canvas }) {
       varying vec2 u;uniform float uDa;uniform sampler2D tA;uniform vec2 uRes,uFall;uniform float uTan,uPD,uExp;uniform mat3 uRot;uniform vec3 uE,uFw;
       vec3 curve(vec3 x){x*=.72;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
       vec3 grade(vec3 c){c*=uExp;vec2 v=(u-.5)*vec2(1.,.82);c*=1.-.62*dot(v,v)*1.1;c=curve(c);c=mix(c,c*c*(3.-2.*c),.42);return pow(c,vec3(1./2.2));}
-      vec3 at(vec2 p){return texture2D(tA,p).rgb+max(textureLod(tA,p,5.).rgb-1.4,0.)*.10+max(textureLod(tA,p,7.).rgb-1.2,0.)*.08;}
+      vec3 at(vec2 p){return textureLod(tA,p,0.).rgb+max(textureLod(tA,p,5.).rgb-1.4,0.)*.10+max(textureLod(tA,p,7.).rgb-1.2,0.)*.08;}
       void main(){
         vec3 d=uRot*vec3((u*2.-1.)*vec2(uRes.x/uRes.y,1.)*uTan,-1.),P=uE+d*(uPD/max(dot(d,uFw),.05));
         float px=uPD*2.*uTan/uRes.y*1.2,x=dot(P.xz,vec2(-uFw.z,uFw.x)),h=P.y;vec3 c;float a=1.;

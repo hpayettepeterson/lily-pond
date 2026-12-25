@@ -83,7 +83,7 @@ export class Bass extends Fish {
         hover(this, dt, t3.set(this.spot[0], this.spot[1], this.spot[2]), this.spot[3], 1)
         this.finT = .8 + .2 * sin(this.age * .4)
         const p = this.hunger > .55 && W.dark < .8 && W.prey(this, this.L * 3.4); if (p && R() < dt * .6) { this.prey = p; this.mood('stalk', 8); break }
-        if (this.t > this.T) { const r = R(); r < .16 ? this.mood('yawn', 1.9) : r < .30 && this.pos.z > -3 ? this.mood('look', R(5, 9)) : this.move(W) }
+        if (this.t > this.T) { const r = R(); r < .16 ? this.mood('yawn', 1.9) : r < .30 && this.pos.z > -3 ? this.mood('look', W.close && W.act < .4 ? R(20, 30) : R(5, 9)) : this.move(W) }
         break
       }
       case 'yawn': { hover(this, dt, this.pos, undefined); const k = sin(PI * clamp(this.t / this.T, 0, 1)) ** 1.6; this.jawT = k * .95; this.gillT = k * .9; this.nose = .10 * k; this.finT = .6 + .4 * k; if (this.t > this.T) this.mood('hold', R(10, 25)); break }
@@ -116,7 +116,7 @@ export class Bass extends Fish {
   }
   move(W) {
     const free = spots(W).filter(c => c !== this.spot && !W.bass.some(b => b !== this && b.spot === c)); this.spot = pick(free); this.pace = R(.35, .75) * mix(.42, 1, W.act); const e = V(this.spot[0], this.spot[1], this.spot[2]), a = this.pos
-    this.way = []; if (W.act < .4) { this.way.push(e); return this.mood('move') } if (R() < .5) this.way.push(V(R(-.9, .9), R(-1.3, -.8), R(-1.2, -1.9))); else if (R() < .4) { const s = R() < .5 ? -1 : 1; this.way.push(V(s * R(2.6, 3.4), R(-1.2, -.7), R(-1.8, -3))) } // leaves the view for a while
+    this.way = []; if (W.act < .4) { if (W.close && R() < .35) this.way.push(V(R(-.7, .7), R(-.75, -.5), R(-1.3, -1))); this.way.push(e); return this.mood('move') } if (R() < .5) this.way.push(V(R(-.9, .9), R(-1.3, -.8), R(-1.2, -1.9))); else if (R() < .4) { const s = R() < .5 ? -1 : 1; this.way.push(V(s * R(2.6, 3.4), R(-1.2, -.7), R(-1.8, -3))) } // leaves the view for a while
     if (a.x * e.x < 0) this.way.push(V((a.x + e.x) / 2, -1.0, -2.0 - .4 * R())); this.way.push(e); this.mood('move')
   }
 }
