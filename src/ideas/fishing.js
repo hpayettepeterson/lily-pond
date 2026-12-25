@@ -210,7 +210,8 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
     if (!W.iced && m.y > -.10 && run > .35 && f.heading(A).y > .22 && f.v > f.L * 1.7) { H.air = .62; splash(m, 1.5, 26); say('It jumps.'); return }
     if (H.slack > 3 && R() < dt * .8) return lose('The line was loose, and the fish threw the hook.')
     if (H.strain > 1 && H.t - H.warned > 3) return lose('You pulled too hard. The hook came out.') // there is always time to react to the warning
-    H.up = H.tired > .60 && m.y > -.27 && tip.y > -.22 ? H.up + dt : max(0, H.up - dt * .06); // short touches add up
+    const late = H.t > 22; if (late) H.tired = 1 // no fight goes on for ever
+    H.up = H.tired > .60 && m.y > (late ? -.7 : -.27) && tip.y > (late ? -.4 : -.22) ? H.up + dt : max(0, H.up - dt * .06) // short touches add up
     if (H.tired > .95 && f.pos.y < -.14) f.pos.y += .14 * dt // a fish without strength comes up
     if (H.tired > .62 && !H.said) { H.said = true; say('The fish is tired. Bring it to the surface.', 6) }
     if (H.up > .45) land(f)
