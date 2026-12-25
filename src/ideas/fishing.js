@@ -8,11 +8,12 @@ const { sin, cos, PI, hypot, max, min, exp, abs, sqrt, atan2, asin, round, floor
 // Fishing. The mouse is the rod: the lure follows the pointer on a line. The fish decide.
 const PZ = -1.42 // the lure stays in this plane, in metres in front of the eye
 const HX = -.12, HR = .127 // the hole in the ice: a 10-inch auger
+// Each lure moves in its own way, and the bass want to see it move like that.
 export const LURES = {
-  worm: { name: 'Soft worm', L: .15, sink: .16, vmax: 1.5, tau: .11, hint: 'The soft worm sinks slowly. Lift it a little, then let it sink. Bass often take it while it sinks.' },
-  plug: { name: 'Minnow plug', L: .09, sink: .09, vmax: 2.1, tau: .08, hint: 'The minnow plug swims when you pull it. Pull, stop, pull again. The strike often comes in the pause.' },
-  popper: { name: 'Popper', L: .062, sink: 0, vmax: 1.7, tau: .07, hint: 'The popper floats. Give it a short pull, then wait until the rings are gone. Best in the evening.' },
-  jig: { name: 'Ice jig', L: .046, sink: .42, vmax: 1.3, tau: .07, hint: 'Lift the jig a little, then let it sink. Fish are slow in cold water.' }
+  worm: { name: 'Soft worm', L: .15, sink: .16, vmax: 1.5, tau: .11, soft: .16, hint: 'The soft worm sinks slowly. Lift it a little, then let it sink. Bass often take it while it sinks.', next: 'Lift the worm a little, then let it sink.' },
+  plug: { name: 'Minnow plug', L: .09, sink: .02, vmax: .85, tau: .16, soft: .42, swims: true, hint: 'The minnow plug swims like a small fish. Keep it moving at an even speed.', next: 'Keep the lure swimming.' },
+  popper: { name: 'Popper', L: .062, sink: 0, vmax: 1.7, tau: .07, soft: .16, hint: 'The popper floats. Give it a short pull, then wait until the rings are gone. Best in the evening.', next: 'Give the popper a short pull, then wait.' },
+  jig: { name: 'Ice jig', L: .046, sink: .42, vmax: 1.3, tau: .07, soft: .16, hint: 'Lift the jig a little, then let it sink. Fish are slow in cold water.', next: 'Lift the jig a little, then let it sink.' }
 }
 
 /* ---- the lures ---- */
@@ -84,7 +85,7 @@ const pounds = (L, sp, fat) => { const [a, b] = WEIGHT[sp], oz = max(1, round(10
 const NAMES = { bass: 'Largemouth bass', perch: 'White perch', sunfish: 'Pumpkinseed' }
 
 export function fishing({ scene, cam, life, world, change, canvas, fin }) {
-  const W = life.W, G = makeLures(scene), lure = { kind: 'worm', pos: V(.35, -.02, PZ), v: V(), want: V(.35, -.5, PZ), act: 0, still: 0, yaw: PI, pitch: 0, roll: 0, L: .15, in: true, near: false, get hidden() { return !this.in }, set hidden(v) { }, set gone(v) { }, r: .01 }
+  const W = life.W, G = makeLures(scene), lure = { kind: 'worm', pos: V(.35, -.02, PZ), v: V(), want: V(.35, -.5, PZ), act: 0, still: 0, swim: 0, yaw: PI, pitch: 0, roll: 0, L: .15, in: true, near: false, get hidden() { return !this.in }, set hidden(v) { }, set gone(v) { }, r: .01 }
   const hole = makeHole(scene), ice = () => world.env.iced; let frozen = null, open = 'worm', lured = 0
   let H = null, held = null, slack = 0, popT = 0, caught = 0, best = 0, t = 0
   let reach = 1.5 // distance from the eye to the line, in metres
@@ -108,13 +109,13 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
     const K = LURES[lure.kind], p = lure.pos, v = lure.v, w = lure.want
     if (H) { slack += ((H.pull < .05 ? 1 : 0) - slack) * ease(dt, .15); return }
     if (held?.on) { slack += (0 - slack) * ease(dt, .15); return }
-    const top = lure.kind === 'popper', dx = w.x - p.x, dy = (top ? -.006 : w.y) - p.y, s = hypot(dx, max(0, dy)), go = min(K.vmax, s / .16), tx = s > .004 ? dx / s * go : 0
+    const top = lure.kind === 'popper', dx = w.x - p.x, dy = (top ? -.006 : w.y) - p.y, s = hypot(dx, max(0, dy)), go = min(K.vmax, s / K.soft), tx = s > .004 ? dx / s * go : 0
     let ty = dy > 0 ? (s > .004 ? dy / s * go : 0) : max(dy / .25, -max(.03, K.sink)) // a line can pull, but it cannot push
     if (lure.kind === 'plug' && dy <= 0) ty = max(dy / .3, -.09 - abs(tx) * .55) // it dives when it is pulled
     if (top) ty = dy / .08
     v.x += (tx - v.x) * ease(dt, K.tau); v.y += (ty - v.y) * ease(dt, K.tau); v.z += ((PZ - p.z) * 3 - v.z) * ease(dt, .3)
     p.addScaledVector(v, dt); solid(p, .010, off, -.004); p.add(off); if (!top) p.y = min(p.y, -.02)
-    const sp = v.length(); lure.act += (sp - lure.act) * ease(dt, .16); lure.still = sp < .10 ? lure.still + dt : 0
+    const sp = v.length(); lure.act += (sp - lure.act) * ease(dt, .16); lure.still = sp < .10 ? lure.still + dt : 0; lure.swim = clamp(lure.swim + (lure.act > .13 ? dt : -3 * dt), 0, 3)
     slack += ((s < .02 || dy < -.03 && abs(dx) < .05 ? 1 : 0) - slack) * ease(dt, .25)
     if (top && sp > .42 && (popT -= dt) < 0) { popT = .30; rippleAt(p.x, p.z, .9); W.fx.bubbles(V(p.x + (v.x > 0 ? .03 : -.03), -.03, p.z), 7, .02, .0035) }
     if (!top && p.y < floorY(p.x, p.z) + .03 && sp > .12 && R() < dt * 9) W.fx.silt(p, 1, .035)
@@ -124,15 +125,22 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
   /* what the fish think */
   const SIGHT = 2.35
   const bite = (b, T = .14) => { b.prey = lure; b.bit = false; b.tasted = false; b.mood('coil', T) }
+  // In a strike the bass turns fast, aims where the lure will be, and can break the surface.
+  const dash = (b, on) => { if (on && !b.usual) { b.usual = [b.turn, b.tau, b.top]; b.turn = 12; b.tau = .04 } else if (!on && b.usual) { [b.turn, b.tau, b.top] = b.usual; b.usual = null } }
   function mind(b, dt, think) {
     if (H?.f === b) return fight(dt)
+    const strikes = b.prey === lure && (b.m === 'coil' || b.m === 'strike'); dash(b, strikes)
     if (held?.f === b && (held.on || b.hidden)) { b.go = 0; return }
     b.wary = max(0, (b.wary || 0) - dt)
     if (b.fresh && abs(b.pos.x) > W.edge(b.pos.z, .30)) { b.fresh = false; b.L = b === W.father ? R(.31, .40) : R(.23, .53); b.r = b.L * .15; b.wary = R(8, 20) } // another bass comes back
-    if (b.prey === lure && (b.m === 'coil' || b.m === 'strike')) {
-      if (b.m === 'strike' && !b.bit) { b.T = .60; const m = b.mouth(M), d = m.distanceTo(lure.pos); if (d < b.L * .42) lure.pos.lerp(m, ease(dt, .035)) } // the open mouth sucks the lure in
-      think(dt, W); if (b.bit && !b.tasted) { b.tasted = true; if (R() < (lure.kind === 'popper' ? .68 : .82)) return hookUp(b); say('It missed the hook. Leave the lure near this place.'); b.away.copy(b.pos).sub(lure.pos); b.mood('give', 1.1); b.wary = R(5, 11) }
-      else if (b.m === 'swallow') { b.mood('give', 1); b.wary = R(4, 9) }
+    if (strikes) {
+      b.top = b.pos.y < -.08 ? -2 : b.usual[2]
+      if (b.m === 'strike' && !b.bit) {
+        b.T = .60; if (b.t < .42) b.burst = .05; const m = b.mouth(M), d = m.distanceTo(lure.pos); b.aim.copy(lure.pos).addScaledVector(lure.v, min(.22, d / max(.6, b.v)))
+        if (d < b.L * .42) lure.pos.lerp(m, ease(dt, .035)) // the open mouth sucks the lure in
+      }
+      think(dt, W); if (b.bit && !b.tasted) { b.tasted = true; if (R() < (lure.kind === 'popper' ? .68 : .82)) return hookUp(b); say('It missed the hook. ' + LURES[lure.kind].next); b.away.copy(b.pos).sub(lure.pos); b.mood('give', 1.1); b.wary = R(5, 11) }
+      else if (b.m === 'swallow') { if (!b.tasted) say('It missed the lure. ' + LURES[lure.kind].next); b.mood('give', 1); b.wary = R(2, 5) }
       return
     }
     if (b.m === 'lure') return follow(b, dt)
@@ -144,13 +152,19 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
     if (d < SIGHT && front > -.55) { b.see = (b.see || 0) + dt * (.07 + .60 * min(1, lure.act * 1.7)) * mix(.22, 1, W.act) * (1.35 - d / SIGHT) * (W.dark > .7 ? .5 : 1) * (b.L < .3 ? .55 : 1) * (W.iced ? .85 : 1); if (b.see > .7 && !W.bass.some(o => o !== b && o.m === 'lure')) { b.see = 0; b.keen = 0; b.mood('lure', R(13, 22)); say('A bass has seen the lure.') } } else b.see = max(0, (b.see || 0) - dt * .1)
   }
   function follow(b, dt) {
-    const p = lure.pos, to = D.copy(p).sub(b.pos), d = to.length(); to.divideScalar(max(d, .01)); const hold = b.L * .5 + .12 + .04 * sin(b.age * .7), g = A.copy(p).addScaledVector(to, -hold), near = d < hold + .24, a = lure.act; g.y -= .025
+    const K = LURES[lure.kind], p = lure.pos, to = D.copy(p).sub(b.pos), d = to.length(); to.divideScalar(max(d, .01)); const hold = b.L * .5 + .12 + .04 * sin(b.age * .7), g = A.copy(p).addScaledVector(to, -hold), near = d < hold + .24, a = lure.act; g.y -= .025
     b.drift.multiplyScalar(exp(-dt * 3)); b.finT = d < 1 ? .95 : .55; b.jawT = b.gillT = 0
-    if (d > hold + .09) { const q = b.toward(g); b.go = clamp(q * 2.6, .30, 2.0) * mix(.5, 1, W.act) } else { b.dir.copy(to); b.go = 0; b.drift.addScaledVector(to, (d - hold) * dt * 2.4) }
-    b.keen += dt * (near ? (a > .035 && a < .8 ? .26 + .5 * min(1, a / .25) : lure.kind === 'popper' && lure.still < 4 ? .24 : .05) : a > .05 ? .05 : 0) * mix(.45, 1, W.act); if (lure.still > 3) b.keen -= dt * .15
-    if (near && !b.told) { b.told = true; say('It follows. Move the lure a little, then stop.') }
-    const chance = lure.still > .22 && lure.still < 1.7 || lure.v.dot(to) > .16 && a < 1
-    if (near && b.keen > .5 && chance && R() < dt * 2.6 * b.keen) { b.told = false; return bite(b) }
+    if (d > hold + .09) { const q = b.toward(g); b.go = clamp(q * 2.6 + (K.swims ? max(0, lure.v.dot(to)) / b.L : 0), .30, K.swims ? 3.4 : 2.0) * mix(.5, 1, W.act) } else { b.dir.copy(to); b.go = 0; b.drift.addScaledVector(to, (d - hold) * dt * 2.4) }
+    if (near && !b.told) { b.told = true; say('It follows. ' + K.next) }
+    let chance
+    if (K.swims) { // it wants a small fish that swims on; one that stops is not interesting
+      b.keen = max(0, b.keen + dt * (lure.swim > .3 ? near ? .20 + .3 * min(1, a / .3) : .05 : lure.still > .5 ? -.35 : 0) * mix(.45, 1, W.act)); chance = lure.swim > 1.8
+      if (near && lure.still > .9 && !b.nudged) { b.nudged = true; say('Do not stop. ' + K.next) } if (!lure.still) b.nudged = false
+    } else {
+      b.keen += dt * (near ? (a > .035 && a < .8 ? .26 + .5 * min(1, a / .25) : lure.kind === 'popper' && lure.still < 4 ? .24 : .05) : a > .05 ? .05 : 0) * mix(.45, 1, W.act); if (lure.still > 3) b.keen -= dt * .15
+      chance = lure.still > .22 && lure.still < (lure.kind === 'popper' ? 2.6 : 1.7) || lure.kind !== 'popper' && lure.v.y < -.05 && abs(lure.v.x) < .15 // in the pause, or while it sinks
+    }
+    if (near && b.keen > .5 && chance && R() < dt * (K.swims ? 1.1 : 2.6) * b.keen) { b.told = false; return bite(b, K.swims ? .06 : .14) }
     if (a > 1.45 && d < hold + .35 && R() < dt * 5) { b.told = false; b.away.copy(b.pos).sub(p); b.mood('give', 1.8); b.wary = R(8, 16); return say('Too fast. The bass turned away.') }
     if (b.t > b.T || d > SIGHT + .5) { b.told = false; b.wary = R(9, 18); b.move(W); say('It lost interest.') }
   }
@@ -165,7 +179,7 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
 
   /* the fight */
   const kind = f => W.bass.includes(f) ? 'bass' : f === W.sunfish ? 'sunfish' : 'perch'
-  function hookUp(f) { H = { f, t: 0, T: 0, tired: 0, slack: 0, hand: 0, strain: 0, tip: lure.want.clone(), up: 0, air: 0, pull: 0, rest: true, power: 0, dir: V(0, -1, 0) }; f.turn0 = f.turn; f.tau0 = f.tau; f.alarm = f.burst = 0; f.mood?.('hooked', 99); f.nose = 0; W.fry.scare(f.pos, .8); W.perch.scare(f.pos, .7); if (lure.pos.y > -.12) splash(lure.pos, 1, 16); say(kind(f) === 'bass' ? 'A bass is on the line. Pull it up slowly.' : 'A white perch is on the line.', 8) }
+  function hookUp(f) { dash(f, false); H = { f, t: 0, T: 0, tired: 0, slack: 0, hand: 0, strain: 0, tip: lure.want.clone(), up: 0, air: 0, pull: 0, rest: true, power: 0, dir: V(0, -1, 0) }; f.turn0 = f.turn; f.tau0 = f.tau; f.alarm = f.burst = 0; f.mood?.('hooked', 99); f.nose = 0; W.fry.scare(f.pos, .8); W.perch.scare(f.pos, .7); if (lure.pos.y > -.12) splash(lure.pos, 1, 16); say(kind(f) === 'bass' ? 'A bass is on the line. Pull it up slowly.' : 'A white perch is on the line.', 8) }
   function let_go(f) { f.turn = f.turn0; f.tau = f.tau0; f.jawT = f.gillT = 0; f.list = 0; f.accel = f.accel0 ?? f.accel }
   function lose(text) { const f = H.f; H = null; let_go(f); lure.v.set(0, 0, 0); f.away.copy(f.pos).sub(lure.pos).add(T0.set(0, -.3, -.4)); if (f.mood) { f.mood('give', 2.2); f.wary = R(40, 80) } else { f.busy = 0; f.flee(lure.pos, .8) } say(text) }
   function fight(dt) {
@@ -267,7 +281,7 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
   const tally = () => { if (count) count.textContent = `${caught ? `Caught: ${caught}` : 'No fish yet'}${best ? ` · Longest: ${inches(best)}` : ''}` }
   function ui(box) {
     kinds = picker('Lure', Object.entries(LURES).map(([v, { name }]) => [v, name]), () => lure.kind, choose); count = el('span'); tally(); const mk = kinds.mark, B = [...kinds.querySelectorAll('button')]; kinds.mark = () => { mk(); B.forEach((b, i) => { const jig = Object.keys(LURES)[i] === 'jig'; b.disabled = jig !== !!ice(); b.title = b.disabled ? (jig ? 'For winter with ice' : 'Not through the ice') : '' }) }; kinds.mark(); canvas.style.cursor = 'none'
-    box.append(kinds, ...clock(world, change), count); say('Move the mouse to move the lure. Slow moves and pauses work best.', 12)
+    box.append(kinds, ...clock(world, change), count); say('The mouse moves the lure. ' + LURES[lure.kind].next, 12)
   }
   return {
     ui, lure, aim, choose, get H() { return H }, get held() { return held }, get caught() { return caught }, start: { season: 'summer', hour: 17.6, weather: 'partly' }, barAt: 'top', busy: () => !!(H || held),

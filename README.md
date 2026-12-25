@@ -11,7 +11,7 @@ The first row of the controls has five views:
 - **Underwater**: the eye is in the pond.
 - **Waterline**: the eye is at the surface, with forest and sky above and the pond below.
 - **Any day since 1940**: the pond with the real weather of the day you choose, and the ice of every winter.
-- **Fishing**: the mouse moves the lure. Bass look at it, follow it and sometimes bite.
+- **Fishing**: the mouse moves the lure. Bass look at it, follow it and sometimes bite. Each lure needs its own movement.
 - **Ice fishing**: the same through a hole in the ice.
 
 Animals: largemouth bass and their young, white perch, pumpkinseed sunfish, American eel, painted turtle, bullfrog, common loon, bald eagle and, very rarely, a beaver.
