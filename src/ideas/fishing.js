@@ -186,7 +186,8 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
     H.tired = min(1, H.tired + dt * (.018 + .075 * H.pull * (H.rest ? .5 : 1.3)) / big)
     // The reel gives line when the fish runs, so a mouse that rests never pulls too hard. Only quick pulls against a run do.
     H.hand = min(.9, H.hand * exp(-dt / .25) + max(0, A.copy(tip).sub(H.tip).dot(d))); H.tip.copy(tip)
-    const hard = run ? ss(H.hand, .30, .75) * (.5 + .5 * run) : 0; H.strain = clamp(H.strain + dt * (hard > 0 ? 2.0 * hard : -.22), 0, 1.1)
+    const [from, to, up, down] = W.iced ? [.18, .42, 2.4, .14] : [.30, .75, 1.2, .22], hard = run && H.t > .9 ? ss(H.hand, from, to) * (.5 + .5 * run) : 0 // the line for the ice is thinner; the first pull sets the hook
+    H.strain = clamp(H.strain + dt * (hard > 0 ? up * hard : -down), 0, 1.1)
     H.slack = H.pull < .03 ? H.slack + dt : max(0, H.slack - dt * 2)
     lure.pos.copy(m); lure.act = 0; lure.still = 0
     if (H.strain > .45 && !H.warned) { H.warned = H.t; say('Too hard. Move the mouse slowly.') } if (H.strain < .15) H.warned = 0
@@ -194,8 +195,10 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
     if (H.air > 0) { H.air -= dt; if (H.air <= 0) { f.pos.y = -.14; f.v = f.L * 2; f.pitch = -.7; H.dir.set(H.dir.x, -.9, H.dir.z).normalize(); H.T = .5; splash(f.pos, 1.7, 34); f.hidden = false } else f.hidden = H.air < .52; return }
     if (!W.iced && m.y > -.10 && run > .35 && f.heading(A).y > .22 && f.v > f.L * 1.7) { H.air = .62; splash(m, 1.5, 26); say('It jumps.'); return }
     if (H.slack > 3 && R() < dt * .8) return lose('The line was loose, and the fish threw the hook.')
-    if (H.strain > 1 && H.t - H.warned > 1.5) return lose('You pulled too hard. The hook came out.') // never without a warning
-    H.up = H.tired > .60 && m.y > -.27 && tip.y > -.22 ? H.up + dt : max(0, H.up - dt * .25); if (H.tired > .62 && !H.said) { H.said = true; say('The fish is tired. Bring it to the surface.', 6) }
+    if (H.strain > 1 && H.t - H.warned > 3) return lose('You pulled too hard. The hook came out.') // there is always time to react to the warning
+    H.up = H.tired > .60 && m.y > -.27 && tip.y > -.22 ? H.up + dt : max(0, H.up - dt * .06); // short touches add up
+    if (H.tired > .95 && f.pos.y < -.14) f.pos.y += .14 * dt // a fish without strength comes up
+    if (H.tired > .62 && !H.said) { H.said = true; say('The fish is tired. Bring it to the surface.', 6) }
     if (H.up > .45) land(f)
   }
   const card = el('div', { id: 'catch' }); document.body.append(card)

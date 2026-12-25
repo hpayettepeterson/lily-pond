@@ -12,16 +12,25 @@ const text = (i, o = { month: 'long', day: 'numeric', year: 'numeric' }) => date
 const F = c => `${round(c * 9 / 5 + 32)} °F`, inches = m => `${max(1, round(m / .0254))} in`
 const svg = (n, o = {}, p) => { const e = document.createElementNS('http://www.w3.org/2000/svg', n); for (const k in o) e.setAttribute(k, o[k]); p?.append(e); return e }
 
-/* Weather of every day: a small table made from the archive, and the last weeks from the live request */
-const D = { n: 0 }, KEYS = ['hi', 'lo', 'mean', 'snow', 'rain', 'cloud', 'wind', 'water', 'ice', 'cover']
+/* Weather of every day: a small table made from the archive. The days after the table come from the archive and from the live request. */
+const D = { n: 0 }, KEYS = ['hi', 'lo', 'mean', 'snow', 'rain', 'cloud', 'wind', 'water', 'ice', 'cover'], DAILY = 'temperature_2m_mean,temperature_2m_max,temperature_2m_min,snowfall_sum,precipitation_sum,cloud_cover_mean,wind_speed_10m_max'
+const ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive', NOW = () => { const c = pondClock(); return index(c.year, c.month, c.day) }
 function read(s) {
-  const b = atob(s), n = b.length / 7, N = n + 800; for (const k of KEYS) D[k] = new Float32Array(N); D.n = D.archive = n
+  const b = atob(s), n = b.length / 7, N = max(n, NOW()) + 400; for (const k of KEYS) D[k] = new Float32Array(N); D.n = D.archive = n
   for (let i = 0; i < n; i++) { const v = j => b.charCodeAt(i * 7 + j); D.mean[i] = v(0) / 2 - 45; D.hi[i] = v(1) / 2 - 45; D.lo[i] = v(2) / 2 - 45; D.snow[i] = v(3) / 4; D.rain[i] = (v(4) / 20) ** 2; D.cloud[i] = v(5) / 100; D.wind[i] = v(6) }
 }
-function extend(d) { // from the live request: the days after the table, up to today
-  if (!d?.cloud_cover_mean) return; const a = fromIso(d.time[0]); if (a > D.n) return
-  d.time.forEach((s, k) => { const i = a + k; if (i < D.archive || !Number.isFinite(d.temperature_2m_mean[k])) return; D.mean[i] = d.temperature_2m_mean[k]; D.hi[i] = d.temperature_2m_max[k]; D.lo[i] = d.temperature_2m_min[k]; D.snow[i] = d.snowfall_sum[k] || 0; D.rain[i] = d.precipitation_sum[k] || 0; D.cloud[i] = (d.cloud_cover_mean[k] ?? 50) / 100; D.wind[i] = d.wind_speed_10m_max[k] || 10; D.n = max(D.n, i + 1) })
-  budget()
+function add(d) {
+  const a = fromIso(d.time[0]), t = d.temperature_2m_mean, end = t.findLastIndex(Number.isFinite); if (a > D.n) return
+  for (let k = max(0, D.archive - a); k <= end; k++) {
+    const i = a + k; D.n = max(D.n, i + 1); if (!Number.isFinite(t[k])) { for (const n of KEYS) D[n][i] = D[n][i - 1]; continue } // a missing day is like the day before
+    D.mean[i] = t[k]; D.hi[i] = d.temperature_2m_max[k]; D.lo[i] = d.temperature_2m_min[k]; D.snow[i] = d.snowfall_sum[k] || 0; D.rain[i] = d.precipitation_sum[k] || 0; D.cloud[i] = (d.cloud_cover_mean[k] ?? 50) / 100; D.wind[i] = d.wind_speed_10m_max[k] || 10
+  }
+}
+// The live request knows the last 90 days. When the table ended before that, the archive gives the days in between.
+async function extend(d) {
+  if (!d?.cloud_cover_mean) return; const a = fromIso(d.time[0])
+  if (a > D.n) await fetch(`${ARCHIVE}?latitude=${LAT}&longitude=${LON}&start_date=${iso(D.n)}&end_date=${iso(a - 1)}&daily=${DAILY}&timezone=America%2FNew_York`, { signal: AbortSignal.timeout(20000), referrerPolicy: 'no-referrer' }).then(r => r.ok ? r.json() : null).then(j => { if (j?.daily) add(j.daily) }).catch(() => { })
+  add(d); budget()
 }
 const doyOf = i => { const d = date(i); return round((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / DAY) + 1 }
 function budget() { pondBudget(Array.from({ length: D.n }, (_, i) => ({ t: D.mean[i], snowfall: D.snow[i], rain: D.rain[i], doy: doyOf(i) })), (i, w, c, s) => { D.water[i] = w; D.ice[i] = c; D.cover[i] = s }, .18) }
@@ -30,7 +39,7 @@ function budget() { pondBudget(Array.from({ length: D.n }, (_, i) => ({ t: D.mea
 const store = new Map()
 function hours(i) {
   if (!store.has(i)) { const o = { v: null }; store.set(i, o); if (store.size > 40) store.delete(store.keys().next().value)
-    const old = i < D.archive - 1, u = `https://${old ? 'archive-api' : 'api'}.open-meteo.com/v1/${old ? 'archive' : 'forecast'}?latitude=${LAT}&longitude=${LON}&start_date=${iso(i)}&end_date=${iso(i + 1)}&hourly=temperature_2m,cloud_cover,precipitation,snowfall,wind_speed_10m&timezone=GMT&timeformat=unixtime`
+    const u = `${i < NOW() - 60 ? ARCHIVE : 'https://api.open-meteo.com/v1/forecast'}?latitude=${LAT}&longitude=${LON}&start_date=${iso(i)}&end_date=${iso(i + 1)}&hourly=temperature_2m,cloud_cover,precipitation,snowfall,wind_speed_10m&timezone=GMT&timeformat=unixtime`
     fetch(u, { signal: AbortSignal.timeout(20000), referrerPolicy: 'no-referrer' }).then(r => r.ok ? r.json() : null).then(j => { const h = j?.hourly; if (h?.temperature_2m?.slice(0, 29).every(Number.isFinite)) o.v = h }).catch(() => { }) }
   return store.get(i).v
 }
@@ -66,7 +75,7 @@ export function days(ctx) {
   read(window.WEATHER_DAYS); budget()
   const L = line(ctx); let above = true; const view = v => fade(() => { above = v; U.uPadLight.value = v ? .45 : 1 }) // the eye at the waterline, or under the water
   world.onSeason = null
-  const S = { i: 0, h: 12, frac: 0, live: true, play: null, faded: -9, t: 0 }, today = () => { const c = pondClock(); return min(D.n - 1, index(c.year, c.month, c.day)) }
+  const S = { i: 0, h: 12, frac: 0, live: true, play: null, faded: -9, t: 0 }, today = () => min(D.n - 1, NOW())
   S.i = today()
 
   const envOf = (i, f) => { const b = clamp(i, 0, D.n - 1), a = max(0, b - 1), both = D.ice[a] > 0 === D.ice[b] > 0, k = both ? f : f < .5 ? 0 : 1, m = n => mix(D[n][a], D[n][b], k), ice = m('ice'); return { water: m('water'), ice, snow: ice > 0 ? clamp(m('cover') / .12, 0, .9) : 0, deep: m('cover'), doy: doyOf(b) } }
@@ -138,7 +147,7 @@ export function days(ctx) {
     bar.data = () => { L = winters(); build(); table(); bar.show() }
     addEventListener('resize', build); bar.data(); addEventListener('keydown', e => { if (e.key === 'Escape' && !list.hidden) tab.click() })
   }
-  const settle = () => { extend(world.live?.daily); S.live && (S.i = today()); bar.data?.(); show() }
+  const settle = async () => { await extend(world.live?.daily); S.live && (S.i = today()); bar.data?.(); show() }
   if (world.loaded) world.loaded.then(settle)
   if (ctx.q?.has('day')) setTimeout(() => go(fromIso(ctx.q.get('day')), +ctx.q.get('at') || 12), 50) // a link can open a day
 
