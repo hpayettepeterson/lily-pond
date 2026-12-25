@@ -44,13 +44,13 @@ export const U = {
   uMaskC: { value: new T.Vector2(0, -3.5) },
   uOcc: { value: Array.from({ length: 10 }, () => new T.Vector4(0, 50, 0, .1)) },
   // Season and weather, set by world.js
-  uIce: { value: 0 }, uSnow: { value: 0 }, uPass: { value: 1 }, uPads: { value: 1 }, uPadAge: { value: 0 }, uWeed: { value: 1 }, uWeedAge: { value: 0 }, uFloat: { value: 0 }, uLitter: { value: .2 }, uTree: { value: v3(.035, .07, .022) }, uLeaves: { value: 1 },
+  uIce: { value: 0 }, uSnow: { value: 0 }, uPass: { value: 1 }, uPads: { value: 1 }, uPadAge: { value: 0 }, uPadLight: { value: 1 }, uWeed: { value: 1 }, uWeedAge: { value: 0 }, uFloat: { value: 0 }, uLitter: { value: .2 }, uTree: { value: v3(.035, .07, .022) }, uLeaves: { value: 1 },
   uCloud: { value: 0 }, uNight: { value: 0 }, uRain: { value: 0 }, uSnowfall: { value: 0 }, uWind: { value: .2 }, uWave: { value: 1 }, uDrift: { value: 0 }, uNest: { value: v3(0, 0, 0) },
   uPx: { value: .0014 }, uBloom: { value: 0 }, uCamY: { value: -1.1 }, uRip: { value: Array.from({ length: 8 }, () => new T.Vector4(0, 0, -99, 0)) },
 }
 
 export const glsl = /* glsl */`
-uniform float uTime,uMir,uIce,uSnow,uPass,uPads,uPadAge,uWeed,uWeedAge,uFloat,uLitter,uLeaves,uCloud,uNight,uRain,uSnowfall,uWind,uDrift;
+uniform float uTime,uMir,uIce,uSnow,uPass,uPads,uPadAge,uPadLight,uWeed,uWeedAge,uFloat,uLitter,uLeaves,uCloud,uNight,uRain,uSnowfall,uWind,uDrift;
 uniform vec3 uTree,uNest;
 uniform vec3 uSun,uSunAir,uSunCol,uSkyCol,uKd,uC,uScat;
 uniform sampler2D tCau,tMask,tNoise;
@@ -133,6 +133,18 @@ vec3 lit(vec3 p,vec3 N,vec3 V,vec3 alb,float gl,float sil,vec3 tr,float ao){
   return c;
 }
 `
+
+// Above the water: sun, open sky and a little light from the pond.
+export const dryGLSL = /* glsl */`
+vec3 dry(vec3 p,vec3 N,vec3 V,vec3 alb,float gl,float sil,vec3 tr,float ao){
+  float nl=dot(N,uSunAir),nv=max(dot(N,V),0.);
+  vec3 up=uSkyCol*1.45,dn=(uSkyCol*.42+uSunCol*.05)*vec3(.40,.42,.28),E=mix(dn,up,smoothstep(-1.,1.,N.y))*ao;
+  vec3 c=alb*(uSunCol*max(nl,0.)*.9+E)+tr*(uSunCol*max(-nl,0.)*.8+up*.4*ao);
+  float fr=.04+.96*pow(1.-nv,5.),pw=mix(14.,220.,gl);vec3 H=normalize(uSunAir+V),R=reflect(-V,N);
+  c+=uSunCol*pow(max(dot(N,H),0.),pw)*(pw+8.)/25.*fr*gl;
+  vec3 env=mix(dn*.8,uSkyCol*mix(1.5,.9,R.y),smoothstep(-.08,.25,R.y));c+=env*fr*gl*.7;
+  return mix(c,env*mix(vec3(1.),alb*2.,.6),sil*.6);
+}`
 
 // Waves that repeat over one caustic tile. The same function moves the surface and the light.
 const waves = []

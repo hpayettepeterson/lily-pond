@@ -38,7 +38,7 @@ export function pondClock(ms = Date.now()) {
   const local = Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute, o.second)
   return { ...o, h: o.hour + o.minute / 60 + o.second / 3600, doy: Math.round((Date.UTC(o.year, o.month - 1, o.day) - Date.UTC(o.year, 0, 1)) / 864e5) + 1, offset: Math.round((local - ms) / 36e5 * 4) / 4 }
 }
-const atPond = (year, doy, h) => { const guess = Date.UTC(year, 0, doy) + h * 36e5 + 4.5 * 36e5; return guess - 4.5 * 36e5 - pondClock(guess).offset * 36e5 }
+export const atPond = (year, doy, h) => { const guess = Date.UTC(year, 0, doy) + h * 36e5 + 4.5 * 36e5; return guess - 4.5 * 36e5 - pondClock(guess).offset * 36e5 }
 
 // Low-precision positions of sun and moon, good to a fraction of a degree. Azimuth from south, west positive.
 function sky(ms) {
@@ -49,12 +49,12 @@ function sky(ms) {
     const dec = Math.asin(sin(b) * cos(e) + cos(b) * sin(e) * sin(l)), ra = Math.atan2(sin(l) * cos(e) - Math.tan(b) * sin(e), cos(l)), ha = gmst + LON * D - ra
     return { alt: Math.asin(sin(LAT * D) * sin(dec) + cos(LAT * D) * cos(dec) * cos(ha)), az: Math.atan2(sin(ha), cos(ha) * sin(LAT * D) - Math.tan(dec) * cos(LAT * D)) }
   }
-  return { sun: place(L, 0), moon: { ...place(l, b), lit: (1 - cos(l - L) * cos(b)) / 2 } }
+  return { sun: place(L, 0), moon: { ...place(l, b), lit: (1 - cos(l - L) * cos(b)) / 2 }, lst: gmst + LON * D }
 }
 
 // Water temperature and ice of a shallow pond from daily mean air temperatures (°C) and snowfall (cm).
-export function pondBudget(days) {
-  let w = max(1, days.slice(0, 7).reduce((s, d) => s + d.t, 0) / 7 + 2), ice = 0, snow = 0, melted = 0
+export function pondBudget(days, each, first) {
+  let w = max(1, days.slice(0, 7).reduce((s, d) => s + d.t, 0) / 7 + 2), ice = first || 0, snow = 0, melted = 0, i = 0
   for (const { t, snowfall = 0, rain = 0, doy } of days) {
     const sun = cos((doy - 172) / 365 * 2 * PI), te = t + 3 + 2 * sun // sun on the water
     if (ice > 0) {
@@ -68,13 +68,14 @@ export function pondBudget(days) {
       w = 1.5; if (ice <= 0) { ice = snow = melted = 0; w = .8 }
     }
     else { w += (te - w) / (w < 4 && te < w ? 3.5 : 6); if (w < 0) { w = 1; ice = .012 } }
+    each?.(i++, w, ice, snow)
   }
   return { water: w, ice, snow }
 }
 const typical = doy => ({ t: 7.7 + 12.8 * cos((doy - 206) / 365 * 2 * PI), doy, snowfall: 0 })
 
 async function fetchWeather() {
-  const u = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code,cloud_cover,precipitation,snow_depth,wind_speed_10m&daily=temperature_2m_mean,snowfall_sum,precipitation_sum&past_days=90&forecast_days=1&timezone=America%2FNew_York`
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code,cloud_cover,precipitation,snow_depth,wind_speed_10m&daily=temperature_2m_mean,snowfall_sum,precipitation_sum${document.documentElement.dataset.idea === 'days' ? ',temperature_2m_max,temperature_2m_min,weather_code,cloud_cover_mean,wind_speed_10m_max' : ''}&past_days=90&forecast_days=1&timezone=America%2FNew_York`
   const r = await fetch(u, { signal: AbortSignal.timeout(15000), referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error('weather ' + r.status)
   const { current: c, daily: d } = await r.json(), code = c.weather_code
   const days = d.time.map((s, i) => ({ t: d.temperature_2m_mean[i], snowfall: d.snowfall_sum[i] || 0, rain: d.precipitation_sum[i] || 0, doy: Math.round((Date.parse(s) - Date.parse(s.slice(0, 4) + '-01-01')) / 864e5) + 1 })).filter(x => Number.isFinite(x.t))
@@ -82,11 +83,11 @@ async function fetchWeather() {
   const heavy = [65, 67, 82, 97, 99].includes(code) ? 1 : [63, 66, 81, 95, 96].includes(code) ? .65 : code >= 51 && code <= 57 ? .2 : .4
   const wx = { cloud: clamp(c.cloud_cover / 100, 0, 1), rain: wet ? heavy : 0, snow: snowing ? clamp(.35 + c.precipitation * .4, .35, 1) : 0, wind: clamp(c.wind_speed_10m / 40, .04, 1), fog: fog ? 1 : 0, storm: storm ? 1 : 0 }
   const name = storm ? 'thunderstorm' : snowing ? 'snow' : fog ? 'fog' : wet ? (heavy < .3 ? 'light rain' : 'rain') : wx.cloud > .85 ? 'cloudy' : wx.cloud > .3 ? 'sun and clouds' : 'clear'
-  return { wx, name, air: c.temperature_2m, ...pondBudget(days.slice(0, -1)), snowOnIce: c.snow_depth || 0 }
+  return { wx, name, air: c.temperature_2m, ...pondBudget(days.slice(0, -1)), snowOnIce: c.snow_depth || 0, daily: d }
 }
 
 const vS = new T.Vector3()
-const VIEW = 58 * D // the view faces south-west across the pond: most of the day the sun stands in front of the eye, to one side
+export const VIEW = 58 * D // the view faces south-west across the pond: most of the day the sun stands in front of the eye, to one side
 const aim = (alt, az) => { // direction in air and, after refraction, in the water
   const h = max(alt, .05), a = az - VIEW; vS.set(sin(a) * cos(h), sin(h), -cos(a) * cos(h)); U.uSunAir.value.copy(vS); U.uSun.value.set(vS.x / 1.333, Math.sqrt(1 - (1 - vS.y ** 2) / 1.777), vS.z / 1.333).normalize()
 }
@@ -108,17 +109,17 @@ export class World {
   }
   // What the year does to the pond.
   year() {
-    const s = SEASONS[this.season], c = pondClock(), doy = s ? s.doy : c.doy
-    let e = s ? { water: s.water, ice: s.ice || 0, snow: s.snow || 0, air: s.air } : null
+    const s = SEASONS[this.season], c = this.past || pondClock(), doy = s ? s.doy : c.doy, at = doy + (this.past?.frac || 0)
+    let e = s ? { water: s.water, ice: s.ice || 0, snow: s.snow || 0, air: s.air } : this.past?.env || null
     if (!e) { const L = this.live || { ...pondBudget(Array.from({ length: 120 }, (_, i) => typical(doy - 119 + i))), air: typical(doy).t, snowOnIce: .1 }; e = { water: L.water, ice: L.ice, air: L.air, snow: L.ice > 0 ? clamp(max(L.snow, L.snowOnIce) / .12, 0, .9) : 0 } }
-    const k = Object.fromEntries(Object.entries(YEAR).map(([n, t]) => [n, key(t, doy)])), old = this.env
+    const k = Object.fromEntries(Object.entries(YEAR).map(([n, t]) => [n, key(t, at)])), old = this.env
     this.env = { ...e, ...k, doy, iced: e.ice > .01 }
     U.uIce.value = this.env.iced ? 1 : 0; U.uSnow.value = e.snow; U.uPads.value = k.pads; U.uPadAge.value = k.padAge; U.uWeed.value = k.weed; U.uWeedAge.value = k.weedAge; U.uFloat.value = k.floating * (this.env.iced ? 0 : 1); U.uLitter.value = k.litter; U.uTree.value.set(...k.tree); U.uLeaves.value = k.leaves
     if (!old || old.doy !== doy || old.iced !== this.env.iced) this.onSeason?.(this.env, !!old && this.season === 'now' && this.was === 'now')
     this.was = this.season
   }
   sky() { // weather that fits the temperature
-    const s = this.weather === 'now' ? this.live?.wx || WEATHER.partly : WEATHER[this.weather], cold = this.env.air < 2.5, w = { cloud: s.cloud, rain: s.rain, snow: s.snow, wind: s.wind, fog: s.fog, storm: s.storm }
+    const s = this.weather === 'now' ? this.past?.wx || this.live?.wx || WEATHER.partly : WEATHER[this.weather], cold = this.env.air < 2.5, w = { cloud: s.cloud, rain: s.rain, snow: s.snow, wind: s.wind, fog: s.fog, storm: s.storm }
     if (w.snow && !cold && this.season !== 'now') { w.rain = max(w.rain, w.snow * .6); w.snow = 0 }
     return w
   }
@@ -132,8 +133,8 @@ export class World {
     return this.light()
   }
   light() {
-    const { w, env, t } = this, clock = pondClock(), real = this.season === 'now' && this.hour === 'now', ms = real ? Date.now() : atPond(clock.year, env.doy, this.h), S = sky(ms)
-    const { alt, az } = S.sun, s = ss(alt, -.035, .42), day = ss(alt, -.17, .2), warm = 1 - ss(alt, .02, .5)
+    const { w, env, t } = this, clock = this.past || pondClock(), real = !this.past && this.season === 'now' && this.hour === 'now', ms = real ? Date.now() : atPond(clock.year, env.doy, this.h), S = sky(ms)
+    const { alt, az } = S.sun; this.alt = alt; this.moon = S.moon; this.lst = S.lst; const s = ss(alt, -.035, .42), day = ss(alt, -.17, .2), warm = 1 - ss(alt, .02, .5)
     // Clouds pass in front of the sun when the sky is partly covered.
     const n = .5 + .30 * sin(t * .071) + .17 * sin(t * .163 + 2) + .08 * sin(t * .39 + 1), veil = clamp(max(ss(w.cloud - n, -.10, .14), ss(w.cloud, .82, 1)), 0, 1), thick = max(veil, w.fog)
     const beam = 1 - .975 * thick, dim = (1 - .26 * w.rain) * (1 - .28 * w.storm) * (1 - .22 * w.snow)
@@ -143,7 +144,7 @@ export class World {
     vS.set(.95, .96, .95).multiplyScalar(day * (.30 + .75 * s)); c.lerp(vS, .9 * thick).multiplyScalar(dim)
     // Moon. A chosen season always has a high, nearly full moon.
     const m = S.moon, own = this.season !== 'now', lit = own ? .95 : m.lit, up = own ? 1 : ss(m.alt, -.04, .35), k = ss(1 - day, .5, 1) * up * lit ** 1.4
-    if (day < .5) { own ? aim(.95, VIEW + .55) : aim(m.alt, m.az); U.uSunCol.value.set(.125, .135, .145).multiplyScalar(k * beam) }
+    if (day < .5) { own ? this.low ? aim(...this.low) : aim(.95, VIEW + .55) : aim(m.alt, m.az); U.uSunCol.value.set(.125, .135, .145).multiplyScalar(k * beam) }
     const glow = (1 - day) * (.030 + up * lit ** 1.4 * .040 * (1 - .35 * w.cloud)); c.x += glow * .82; c.y += glow; c.z += glow * 1.2
     c.addScalar(this.flash * .55 * (1 - .5 * ss(day, 0, 1)))
     // Ice and snow keep most of the light out.

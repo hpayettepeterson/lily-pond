@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { U, glsl } from './water.js'
+import { U, glsl, dryGLSL } from './water.js'
 
 // One lighting model for every surface under water. Each caller supplies the shape and the colour.
 export function mat({ v = '', vd = '', f = '', fd = '', post = '', uniforms = {}, side = T.DoubleSide, transparent = false, a2c = false, depthWrite = true, solid = false, bulk = false, ...rest }) {
@@ -21,7 +21,7 @@ export function mat({ v = '', vd = '', f = '', fd = '', post = '', uniforms = {}
         {${v}}
         vW=P;vN=N;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
-    fragmentShader: glsl + `
+    fragmentShader: glsl + dryGLSL + `
       varying vec3 vW,vN,vL;varying vec2 vUv;varying vec4 vX;
       ${fd}
       void main(){
@@ -31,6 +31,7 @@ export function mat({ v = '', vd = '', f = '', fd = '', post = '', uniforms = {}
         ${bulk ? (bulk === 2 ? 'if(!gl_FrontFacing&&dot(N,V)<0.)N=-N;' : '') + 'N=normalize(N+V*max(0.,.04-dot(N,V)));' : 'if(dot(N,V)<0.)N=-N;'} // round bodies: no flip of the light at the edge; 2 = open at the ends
         vec3 alb=vec3(.2),tr=vec3(0.);float gl=.1,sil=0.,ao=1.,alpha=1.,cov=1.;
         ${f}
+        if(uMir>3.5){if(alpha<.5||cov<.18||uMir>4.5&&vW.y<.0)discard;gl_FragColor=vec4(dry(vW,N,V,alb,gl,sil,tr,ao),1.);return;} // seen from the air, or its mirror image on the water
         vec3 c=lit(vW,N,V,alb,gl,sil,tr,ao);
         ${post}
         c=fog(c,vW);if(cov<1.)c=mix(far(cameraPosition,-V),c,max(cov,0.)); // a thread thinner than a pixel lets the water behind it through

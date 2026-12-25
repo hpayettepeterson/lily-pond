@@ -49,7 +49,7 @@ export function makeLife(scene, cam, q, gl) {
       s.goal.lerp(t0.copy(s.to).add(V(.12 * sin(s.t * .4), .05 * sin(s.t * .3), .1 * cos(s.t * .35))), 1 - Math.exp(-dt * (s.panic > .3 ? 2 : k < 2 ? .22 : .10)))
     }
   }))
-  const brood = W.brood = young[2]; bass[1] = W.father = new Father(.36, 1, brood)
+  const brood = W.brood = young[2]; W.young = young; bass[1] = W.father = new Father(.36, 1, brood)
   W.fry = { fish: young.flatMap(s => s.fish), scare: (p, r) => young.forEach(s => s.scare(p, r)), step: (dt, W) => young.forEach(s => s.step(dt, W)) }
   const t0 = V()
   W.sunfish = new Sunfish(.155)
@@ -67,25 +67,31 @@ export function makeLife(scene, cam, q, gl) {
   // The pointer works like a hand in the water: a quick move startles, a still hand is ignored.
   const ray = new T.Raycaster(), pt = new T.Vector2(9, 9), last = { x: 0, y: 0, t: 0, v: 0 }
   addEventListener('pointermove', e => { const t = performance.now(), d = hypot(e.clientX - last.x, e.clientY - last.y) / max(8, t - last.t); last.v = last.v * .6 + d * .4; Object.assign(last, { x: e.clientX, y: e.clientY, t }); pt.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2) })
-  const touch = () => { if (last.v < .9 || performance.now() - last.t > 120) { last.v *= .9; return } ray.setFromCamera(pt, cam); const p = V(); for (const f of all()) { if (f.hidden) continue; ray.ray.closestPointToPoint(f.pos, p); const d = p.distanceTo(f.pos), z = p.distanceTo(cam.position); if (d < .10 + f.L * .55 && z < 3.6) f.flee(p, .55) } if (!W.beaver.hidden) { ray.ray.closestPointToPoint(W.beaver.pos, p); if (p.distanceTo(W.beaver.pos) < .3) W.beaver.startle() } }
+  const touch = () => { if (W.noTouch) return; if (last.v < .9 || performance.now() - last.t > 120) { last.v *= .9; return } ray.setFromCamera(pt, cam); const p = V(); for (const f of all()) { if (f.hidden) continue; ray.ray.closestPointToPoint(f.pos, p); const d = p.distanceTo(f.pos), z = p.distanceTo(cam.position); if (d < .10 + f.L * .55 && z < 3.6) f.flee(p, .55) } if (!W.beaver.hidden) { ray.ray.closestPointToPoint(W.beaver.pos, p); if (p.distanceTo(W.beaver.pos) < .3) W.beaver.startle() } }
 
   const calls = {
     'Largemouth bass': () => { const b = bass[0]; b.way = [V(-.7, -1.0, -1.7), V(.5, -1.15, -1.45)]; b.pace = .7; b.spot = b.spot; b.mood('move'); b.way.push(V(b.spot[0], b.spot[1], b.spot[2])) },
     'White perch': () => { const s = W.perch, k = s.at.x < 0 ? -1 : 1; if (hypot(s.at.x, s.at.z) > 3.6) { const e = V(k * W.edge(-3, .5), -1.1, -3); s.fish.forEach(f => f.pos.add(t0.copy(e).sub(s.at))); s.goal.copy(e); s.at.copy(e) } s.way = [V(k * .9, -1.05, -2.3), V(-k * .5, -.95, -1.95), V(-k * W.edge(-3, 1.2), -1.1, -3.2)] },
     'Pumpkinseed': () => { if (W.here.sunfish) W.sunfish.call() }, 'Father bass': () => { if (W.here.nest) { const f = W.father; f.settle(W); f.rest = -1; f.calm = 0; return } if (!W.here.brood) return; const s = brood, x = s.at.x < 0 ? -1 : 1, e = W.edge(-2, .15); if (abs(s.at.x) > e) { const d = V(x * e, -1.2, -2.1).sub(s.at); s.fish.forEach(f => f.pos.add(d)); s.at.add(d); s.goal.copy(s.at); W.father.pos.add(d) } s.to = V(-.25, -1.15, -1.45); s.next = s.t + 45 }, 'Bass hunts': () => { if (!W.here.hunt) return; const b = bass[0]; b.hunger = 1.3; const p = W.fry.fish.filter(f => !f.hidden).sort((a, c) => a.pos.distanceTo(b.pos) - c.pos.distanceTo(b.pos))[0]; if (p) { b.prey = p; b.mood('stalk', 14) } }, ...C.calls
   }
+  // Who is here on this day of the year.
+  const who = e => {
+    const d = e.doy, on = (a, b) => d >= a && d <= b, act = clamp((e.water - 2) / 16, .16, 1), h = {}
+    h.loon = on(102, 305) && !e.iced; h.turtle = on(92, 296) && e.water > 8; h.frog = on(116, 288) && e.water > 9.5; h.striders = on(110, 300) && !e.iced; h.sunfish = e.water > 14; h.eel = e.water > 7
+    h.nest = on(136, 164); h.brood = on(165, 197); h.father = h.nest || h.brood; h.hunt = act > .3; h.eagle = !e.iced || e.snow < .7
+    return { d, on, act, h, key: JSON.stringify([h, e.iced, act < .4, on(165, 262), on(263, 318)]) }
+  }
   const KEY = { 'Pumpkinseed': 'sunfish', 'Father bass': 'father', 'Bass hunts': 'hunt', 'Loon': 'loon', 'Painted turtle': 'turtle', 'Bullfrog': 'frog', 'Eagle': 'eagle', 'Eel (night)': 'eel' }
   const occ = U.uOcc.value
   return {
     W, calls, names: Object.keys(calls), call: n => calls[n]?.(), here: n => W.here[KEY[n]] !== false,
     weather(e) { W.dark = e.dark; W.gloom = clamp(e.cloud * .6 + e.rain * .6, 0, 1) * (1 - W.dark); W.rain = e.rain },
-    // Who is here on this day of the year, and how fast the cold makes them.
+    jumps: e => who(e).key !== W.key,
+    // A new day: who is here, and how fast the cold makes them.
     season(e, soft) {
-      const d = e.doy, on = (a, b) => d >= a && d <= b, h = W.here
-      W.iced = e.iced; W.autumn = on(258, 334); W.leafy = on(135, 300); W.act = clamp((e.water - 2) / 16, .16, 1)
-      h.loon = on(102, 305) && !e.iced; h.turtle = on(92, 296) && e.water > 8; h.frog = on(116, 288) && e.water > 9.5; h.striders = on(110, 300) && !e.iced; h.sunfish = e.water > 14; h.eel = e.water > 7
-      h.nest = on(136, 164); h.brood = on(165, 197); h.father = h.nest || h.brood; h.hunt = W.act > .3; h.eagle = !e.iced || e.snow < .7
-      const key = JSON.stringify([h, e.iced, W.act < .4, on(165, 262), on(263, 318)]); if (soft && key === W.key) return; W.key = key // the same season: nobody jumps
+      const { d, on, act, h: now, key } = who(e), h = Object.assign(W.here, now)
+      W.iced = e.iced; W.autumn = on(258, 334); W.leafy = on(135, 300); W.act = act
+      if (soft && key === W.key) return; W.key = key // the same season: nobody jumps
       const nest = [-.42, -2.62]; U.uNest.value.set(...nest, h.nest ? 1 : 0)
       W.father.family = h.nest ? 'nest' : h.brood ? 'brood' : null
       brood.off = !h.brood; if (h.nest) brood.at.set(nest[0], floorY(...nest) + .13, nest[1]); else if (h.brood) { brood.goal.set(-.45, -1.25, -1.6); brood.at.copy(brood.goal); brood.next = 0 }

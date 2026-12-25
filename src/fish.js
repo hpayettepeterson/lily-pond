@@ -30,7 +30,7 @@ export class Fish {
     const lim = turn * (still ? .55 : 1); const wT = clamp(e * (turn > 8 ? 12 : 2.6), -lim, lim)
     const dw = (wT - this.w) * ease(dt, tau); this.w += dw; this.yaw += this.w * dt
     this.pitch += (pitW - this.pitch) * ease(dt, turn > 8 ? .08 : .45)
-    this.roll += (clamp(-this.w * .16 * min(1.5, this.v / this.L), -.5, .5) - this.roll) * ease(dt, .25)
+    this.roll += (clamp(-this.w * .16 * min(1.5, this.v / this.L), -.5, .5) + (this.list || 0) - this.roll) * ease(dt, .25)
     // Speed. Small fish swim in bursts and glide between them.
     let want = go; if (this.glide && this.alarm <= 0) { this.coast -= dt; if (this.coast < -this.on) { this.coast = R(.4, 1.3); this.on = R(.35, .9) } want *= this.coast > 0 ? .62 : 1.45 } this.on ??= .6
     want *= max(.35, 1 - abs(e) * .35)

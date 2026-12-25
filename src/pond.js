@@ -123,9 +123,9 @@ function flowerGeo() {
   for (let k = 0; k < 4; k++) leaf(k * PI / 2 + .45, .050, .0120, -.0062, 0)
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('ext', new T.Float32BufferAttribute(ext, 2)); g.setIndex(idx); g.computeVertexNormals(); return g
 }
-export const PADS = []
+export const PADS = [], BLOOMS = []
 function makeLilies(r) {
-  const g = new T.Group(), beds = [[-2.15, -2.35, 1.35, 1.25, 44], [-3.7, -4.6, 1.6, 1.6, 24], [2.95, -3.9, 1.3, 1.3, 26], [.3, .75, 2.3, .85, 26], [-.75, -5.9, 1.3, .8, 12], [1.55, -1.15, .5, .45, 4]]
+  const g = new T.Group(), beds = [[-2.15, -2.35, 1.35, 1.25, 44], [-3.7, -4.6, 1.6, 1.6, 24], [2.95, -3.9, 1.3, 1.3, 26], [.3, .75, 2.3, .85, 26], [-.75, -5.9, 1.3, .8, 12], [1.55, -1.15, .5, .45, 4], ...(/line|days/.test(document.documentElement.dataset.idea) || /idea=(line|days)/.test(location.search) ? [[-.62, -1.12, .46, .26, 6], [.62, -1.75, .42, .3, 5]] : [])]
   const roots = []
   for (const [cx, cz, rx, rz, n] of beds) { const crowns = Array.from({ length: Math.ceil(n / 6) }, () => { const a = r() * 6.28, q = sqrt(r()) * .85; return [cx + cos(a) * q * rx, cz + sin(a) * q * rz, .8 + .4 * r()] }); roots.push(...crowns); for (let i = 0, t = 0; i < n && t < 900; t++) {
     const a = r() * 6.28, q = sqrt(r()), x = cx + cos(a) * q * rx, z = cz + sin(a) * q * rz, R = .068 + .068 * r()
@@ -137,10 +137,10 @@ function makeLilies(r) {
     fd: '', vd: waveGLSL + 'attribute vec4 sd;', v: `
       vec2 c=M[3].xz;vec3 w=wave(c,uTime);
       c=vec2(.012*sin(uTime*.31+sd.x*40.),.012*cos(uTime*.27+sd.y*40.));P.xz+=c;
-      vec3 wp=wave(P.xz,uTime);P.y+=mix(w.x,wp.x,.7)-.0015;N=normalize(N-vec3(wp.y,0.,wp.z)*.7);vX=sd;
+      vec3 wp=wave(P.xz,uTime);P.y+=mix(w.x,wp.x,.7)-.0015+(uMir>3.5?.0055+.009*uv.y*uv.y*uv.y*step(.62,sd.y)*sin(uv.x*3.+sd.x*20.):0.);N=normalize(N-vec3(wp.y,0.,wp.z)*.7);vX=sd;
       float gs=smoothstep(0.,.16,uPads*1.16-sd.x);vec3 o=vec3(M[3].x+c.x,P.y,M[3].z+c.y);P=o+(P-o)*gs*mix(1.,.72,clamp(-uPadAge,0.,1.))+vec3(0.,-.55*(1.-gs),0.);`,
     f: `
-      if(uMir>1.5){gl_FragColor=vec4(.94);return;}
+      if(uMir==2.){gl_FragColor=vec4(.94);return;}
       float a=vUv.x,q=vUv.y;
       float k=vX.z>.5?11.:15.;
       float sp=abs(fract(a/6.2832*k+.5)-.5)/k*6.28*q;            // main veins
@@ -161,18 +161,22 @@ function makeLilies(r) {
       tr=mix(tr,mix(vec3(.62,.44,.035),vec3(.36,.17,.025),vX.y)*(1.-.45*vein),aut*.9);alb=mix(alb,vec3(.17,.11,.045),aut*.7);
       tr=mix(tr,vec3(.23,.11,.02),old);
       if(old>.5&&fbm(vec3(vL.xz*13.,vX.x*50.))>.63)discard;
-      gl=.35;ao=.9;N=vec3(N.x,-abs(N.y),N.z);` })
+      gl=.35;ao=.9;N=vec3(N.x,-abs(N.y),N.z);tr*=uPadLight;
+      if(uMir>3.5){ // the green, waxy upper side
+        N=vec3(N.x,abs(N.y),N.z);alb=mix(vec3(.052,.112,.022),vec3(.090,.150,.030),vX.y)*mix(.80,1.12,net);alb=mix(alb,alb*1.7,vein*.55);alb=mix(alb,vec3(.16,.055,.030),.7*smoothstep(.90,1.,q)*step(vX.z,.5));
+        if(vX.w>.5)alb=vec3(.085,.038,.022);alb=mix(alb,vec3(.26,.17,.05),old);alb=mix(alb,mix(vec3(.21,.145,.030),vec3(.115,.055,.024),vX.y)*(.7+.6*net),aut*.88);alb=mix(alb,vec3(.18,.06,.03),spr*.8);tr=vec3(0.);gl=mix(.55,.16,max(aut,old));ao=1.;}` })
   for (const kind of [0, 1]) {
     const L = PADS.filter(p => p.kind === kind), geo = padGeo(kind)
     attr(geo, 'sd', 4, L.flatMap(p => [p.s, (p.s * 7.13) % 1, kind, p.young ? 1 : 0]))
     g.add(instanced(geo, m, L.map(p => ({ p: [p.x, 0, p.z], r: [0, p.yaw, 0], s: p.R })), [0, 2]))
   }
   // Flowers of the fragrant water lily, from below: four green sepals, white petals between them. They open in the morning and close in the afternoon.
-  const FLOWERS = [[-.95, -2.05], [-2.25, -2.95], [2.35, -3.15], [-1.7, -1.8], [-3.2, -4.3], [-.5, -5.4]].map(([x0, z0], i) => { for (let k = 0; ; k++) { const x = x0 + cos(k * 2.4) * .011 * k, z = z0 + sin(k * 2.4) * .011 * k; if (k > 300 || PADS.every(p => hypot(p.x - x, p.z - z) > p.R + .05)) { const c = roots.reduce((m, q) => hypot(q[0] - x, q[1] - z) < hypot(m[0] - x, m[1] - z) ? q : m); return { x, z, R: .85 + .25 * r(), yaw: r() * 6.28, kind: 0, s: .90 + .02 * i % .08, bx: c[0], bz: c[1] } } } })
+  const FLOWERS = [[-.95, -2.05], [-2.25, -2.95], [2.35, -3.15], [-1.7, -1.8], [-3.2, -4.3], [-.5, -5.4], ...(beds.length > 6 ? [[-.40, -1.0], [.60, -1.70], [-1.35, -1.75]] : [])].map(([x0, z0], i) => { for (let k = 0; ; k++) { const x = x0 + cos(k * 2.4) * .011 * k, z = z0 + sin(k * 2.4) * .011 * k; if (k > 300 || PADS.every(p => hypot(p.x - x, p.z - z) > p.R + .05)) { const c = roots.reduce((m, q) => hypot(q[0] - x, q[1] - z) < hypot(m[0] - x, m[1] - z) ? q : m); return { x, z, R: .85 + .25 * r(), yaw: r() * 6.28, kind: 0, s: .90 + .02 * i % .08, bx: c[0], bz: c[1] } } } })
+  BLOOMS.push(...FLOWERS)
   g.add(instanced(flowerGeo(), mat({ vd: waveGLSL + 'uniform float uBloom;attribute vec2 ext;', v: `
       float gs=smoothstep(0.,.16,uPads*1.16-.93),cl=mix(.26,1.,uBloom)*gs;vec2 c=M[3].xz;vec3 w=wave(c,uTime),o=vec3(M[3].x,w.x,M[3].z);c=vec2(.012*sin(uTime*.31+M[3].x*4.),.012*cos(uTime*.27+M[3].z*4.));o.xz+=c;
       P=o+(P-vec3(M[3].x,0.,M[3].z))*vec3(cl,1.,cl);if(gs<.01)P=vec3(0.,9.,0.);vX=vec4(ext,uBloom,0.);`,
-    f: `if(uMir>1.5){gl_FragColor=vec4(.8);return;}
+    f: `if(uMir==2.){gl_FragColor=vec4(.8);return;}
       float line=abs(fract(vUv.x*4.+.5)-.5),vein=smoothstep(.16,.02,line)*.5,t=vUv.y;
       if(vX.x<.5){alb=mix(vec3(.052,.066,.022),vec3(.090,.045,.024),smoothstep(.55,1.,abs(vUv.x)));tr=mix(vec3(.090,.115,.022),vec3(.12,.060,.020),smoothstep(.5,1.,abs(vUv.x)))*(1.-.4*vein);}
       else{alb=vec3(.42,.42,.37)*(1.-.12*vein);tr=vec3(.56,.57,.47)*mix(.62,1.,t)*(1.-.18*vein)*mix(.8,1.,step(1.5,vX.x));}
@@ -308,7 +312,7 @@ function makeFloating(r) {
       }
       if(on<.5)P=vec3(0.,9.,0.);
       vT=sd.z<.34?vec3(.62,.10,.02):sd.z<.62?vec3(.72,.34,.03):sd.z<.84?vec3(.74,.55,.05):vec3(.30,.17,.05);vX=sd;`,
-    f: `if(uMir>1.5){gl_FragColor=vec4(.9);return;}
+    f: `if(uMir==2.){gl_FragColor=vec4(.9);return;}
       float vein=smoothstep(.02,.0,abs(vL.x))+.55*smoothstep(.12,.0,abs(fract((abs(vL.x)*.8+vL.z)*8.)-.5)*.9),sp=fbm(vec3(vL.xz*11.,vX.y*40.));
       alb=vT*.30*mix(.6,1.1,sp);tr=vT*(1.-.5*vein)*mix(.55,1.1,sp);tr=mix(tr,vec3(.10,.05,.015),smoothstep(.60,.72,sp)*.8);gl=.2;` })
   m.fragmentShader = m.fragmentShader.replace('void main(){', 'varying vec3 vT;void main(){')

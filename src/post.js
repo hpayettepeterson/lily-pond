@@ -32,14 +32,14 @@ export class Post {
     this.copy = pass({ t: { value: this.main.texture }, l: { value: 2 } }, `uniform sampler2D t;uniform float l;void main(){gl_FragColor=vec4(min(textureLod(t,u,l).rgb,vec3(14.)),1.);}`)
     this.final = pass({
       t: { value: this.main.texture }, tD: { value: this.main.depthTexture }, tR: { value: this.ray.texture }, tQ: { value: this.q.texture }, tE: { value: this.e.texture },
-      px: { value: new T.Vector2() }, exposure: { value: 1 }, time: U.uTime, focusD: { value: 1.6 }, night: { value: 0 }
+      px: { value: new T.Vector2() }, exposure: { value: 1 }, time: U.uTime, near: { value: 1 }, night: { value: 0 }
     }, lin + `
-      uniform sampler2D t,tD,tR,tQ,tE;uniform vec2 px;uniform float exposure,time,focusD,night;
+      uniform sampler2D t,tD,tR,tQ,tE;uniform vec2 px;uniform float exposure,time,near,night;
       vec3 curve(vec3 x){x*=.72;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
       void main(){
         float d=lin(texture2D(tD,u).r);
         // Water softens distant things. Close to the lens the focus falls off.
-        float soft=smoothstep(2.0,6.,d)*2.6+smoothstep(.62,.22,d)*7.;
+        float soft=smoothstep(2.0,6.,d)*2.6+smoothstep(.62,.22,d)*7.*near;
         vec3 c=vec3(0.);float w=0.;
         for(int i=0;i<9;i++){float a=float(i)*2.39996,r=sqrt(float(i)/9.)*soft;vec2 o=vec2(cos(a),sin(a))*r*px;
           float dd=lin(texture2D(tD,u+o).r);float k=i==0?1.:smoothstep(-.35,.0,dd-d+.12);c+=textureLod(t,u+o,min(soft*.28,2.)).rgb*k;w+=k;}
@@ -53,7 +53,7 @@ export class Post {
         c+=ray/rw;
         c=max(c,0.)*exposure;
         vec2 v=(u-.5)*vec2(1.,.82);c*=1.-.62*dot(v,v)*1.5;
-        float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,mix(mix(.80,.92,smoothstep(.0,.45,l)),.55,night));
+        float l=dot(c,vec3(.3,.6,.1));c=max(mix(vec3(l),c,mix(mix(.80,.92,smoothstep(.0,.45,l)),.55,night)),0.);
         c=curve(c);
         c=mix(c,c*c*(3.-2.*c),.58);
         c=pow(c,vec3(1./2.2));
