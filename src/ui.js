@@ -1,0 +1,30 @@
+import { SEASONS, WEATHER, pondClock } from './world.js'
+
+// The bar: season, weather and time. "Now" follows the real pond. The buttons call an animal.
+export function makeUI({ world, life, change }) {
+  const ui = document.getElementById('ui'); if (!life.names.length) return
+  const el = (t, o = {}, ...kids) => { const e = Object.assign(document.createElement(t), o); e.append(...kids); return e }
+  const fmt = h => { const m = Math.round(h * 60) % 1440, a = Math.floor(m / 60); return `${a % 12 || 12}:${String(m % 60).padStart(2, '0')} ${a < 12 ? 'am' : 'pm'}` }
+  const F = c => Math.round(c * 9 / 5 + 32) + ' °F', month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const status = el('output', { id: 'status' })
+  const list = (k, set) => { const s = el('select', { onchange: () => change(k, s.value) }, el('option', { value: 'now', textContent: 'Now' }), ...Object.entries(set).map(([v, { name }]) => el('option', { value: v, textContent: name }))); return s }
+  const season = list('season', SEASONS), weather = list('weather', WEATHER), clock = el('output')
+  const time = el('input', { type: 'range', min: 0, max: 24, step: .05, oninput: () => { change('hour', +time.value); show() } })
+  const now = el('button', { type: 'button', textContent: 'Everything now', onclick: () => { change('hour', 'now'); change('weather', 'now'); if (world.season !== 'now') change('season', 'now') } })
+  const calls = life.names.map(n => el('button', { type: 'button', textContent: n, onclick: () => life.call(n) }))
+  ui.append(status, el('div', { className: 'row' }, el('label', {}, 'Season', season), el('label', {}, 'Weather', weather), el('label', {}, 'Time', time, clock), now), el('div', { className: 'row' }, ...calls, el('span', { textContent: 'H hides this bar' })))
+  function show() {
+    const c = pondClock(), L = world.live, all = world.season === 'now' && world.weather === 'now' && world.hour === 'now', e = world.env
+    season.value = world.season; weather.value = world.weather; if (document.activeElement !== time || world.hour === 'now') time.value = world.h; clock.textContent = world.hour === 'now' ? 'Now' : fmt(world.h); now.disabled = all
+    for (const o of weather.options) o.disabled = o.value !== 'now' && !world.allowed(o.value)
+    calls.forEach((b, i) => { b.disabled = !life.here(life.names[i]); b.title = b.disabled ? 'Not here in this season' : ''; b.ariaLabel = life.names[i] })
+    const ice = e.iced ? `ice ${Math.max(1, Math.round(e.ice * 39.4))} in` : `water ${F(e.water)}`
+    status.textContent = [all ? 'Now at Lily Pond' : world.season === 'now' ? 'Lily Pond' : SEASONS[world.season].name, `${world.season === 'now' ? `${month[c.month - 1]} ${c.day}, ` : ''}${fmt(world.h)}`, world.weather !== 'now' ? WEATHER[world.weather].name.toLowerCase() : L ? `${L.name}${world.season === 'now' ? ', ' + F(L.air) : ''}` : world.failed ? 'no weather data, typical weather' : 'weather loads', ice].join(' · ')
+  }
+  world.onChange = show; show(); setInterval(show, 5000)
+  ui.append(el('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noreferrer', textContent: 'Weather data: Open-Meteo' }))
+  let off, hidden = false
+  const wake = () => { if (hidden) return; ui.classList.remove('off'); document.body.style.cursor = ''; clearTimeout(off); off = setTimeout(() => { if (!ui.matches(':hover') && !ui.contains(document.activeElement)) { ui.classList.add('off'); document.body.style.cursor = 'none' } else wake() }, 5000) }
+  addEventListener('pointermove', wake); addEventListener('keydown', e => { if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey) { hidden = !hidden; ui.classList.toggle('off', hidden) } wake() })
+  ui.addEventListener('click', e => { if (e.target.tagName === 'BUTTON') e.target.blur() }); for (const s of [season, weather, time]) s.addEventListener('change', () => s.blur()); wake()
+}

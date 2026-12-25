@@ -1,0 +1,9 @@
+{
+  "name": "lily-pond",
+  "private": true,
+  "type": "module",
+  "description": "Live underwater scene of Lily Pond, Edgecomb, Maine",
+  "scripts": { "build": "node build.mjs", "site": "git subtree push --prefix dist origin gh-pages" },
+  "dependencies": { "esbuild": "^0.25.10", "three": "^0.180.0" },
+  "devDependencies": { "playwright-core": "1.65.0" }
+}
