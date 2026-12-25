@@ -33,7 +33,7 @@ export class Tube extends T.Mesh {
   update() {
     const P = this.geometry.attributes.position, N = this.geometry.attributes.normal, { seg, ring, rad, flat } = this
     for (let i = 0; i <= seg; i++) {
-      const t = i / seg; this.curve.getPoint(t, q); const tan = this.curve.getTangent(t, c), sx = tan.y * this.up.z - tan.z * this.up.y, sy = tan.z * this.up.x - tan.x * this.up.z, sz = tan.x * this.up.y - tan.y * this.up.x, l = hypot(sx, sy, sz) || 1
+      const t = i / seg; this.curve.getPoint(t, q); const tan = this.curve.getTangent(t, c), S = this.side, on = S ? S.dot(tan) : 0, sx = S ? S.x - tan.x * on : tan.y * this.up.z - tan.z * this.up.y, sy = S ? S.y - tan.y * on : tan.z * this.up.x - tan.x * this.up.z, sz = S ? S.z - tan.z * on : tan.x * this.up.y - tan.y * this.up.x, l = hypot(sx, sy, sz) || 1
       const s = [sx / l, sy / l, sz / l], u = [s[1] * tan.z - s[2] * tan.y, s[2] * tan.x - s[0] * tan.z, s[0] * tan.y - s[1] * tan.x], r = rad(t), k = i * (ring + 1), F = typeof flat === 'function' ? flat(t) : flat
       for (let j = 0; j <= ring; j++) { const a = j / ring * 2 * PI, y = cos(a), x = sin(a); P.setXYZ(k + j, q.x + r * (s[0] * x * F + u[0] * y), q.y + r * (s[1] * x * F + u[1] * y), q.z + r * (s[2] * x * F + u[2] * y)); N.setXYZ(k + j, s[0] * x / F + u[0] * y, s[1] * x / F + u[1] * y, s[2] * x / F + u[2] * y) }
     }

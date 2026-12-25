@@ -64,14 +64,14 @@ export function makeBeaver(W) {
 
   // The tail: flat, bare and covered with small scales
   const tail = new T.Mesh(loft([[-.812, 0, .0012, .0012, .006], [-.800, 0, .0035, .0035, .034], [-.765, 0, .0055, .0055, .056], [-.70, 0, .0080, .0075, .066], [-.63, 0, .0105, .0095, .063], [-.565, 0, .0140, .012, .053], [-.515, 0, .0180, .0155, .042], [-.47, 0, .024, .021, .038]], 48, 8, .8), mat({
-    uniforms: uni, vd, v: `vec3 q=p;${bendV}`, fd: bumpGLSL,
+    uniforms: uni, bulk: 2, vd, v: `vec3 q=p;${bendV}`, fd: bumpGLSL,
     f: `vec2 h=vec2(vL.x*165.,vL.z*205.);h.y+=.5*mod(floor(h.x),2.);vec2 ce=fract(h)-.5;float fa=clamp(1.3-1.1*max(fwidth(h.x),fwidth(h.y)),0.,1.),sc=mix(.7,smoothstep(.54,.32,max(abs(ce.x),abs(ce.y)*1.05)),fa);
       float n=fbm(vL*38.);alb=mix(vec3(.026,.023,.021),vec3(.052,.046,.041),sc)*(.65+.7*n);alb=mix(alb,vec3(.080,.047,.026),smoothstep(-.540,-.485,vL.x+.020*fbm(vec3(vL.x*50.,vL.z*260.,vL.y*90.))));N=bump(N,vW,.0010*sc*fa+.0022*n,1.);gl=.50;` })); body.add(tail)
 
   // Head: small eyes and short round ears high on the skull, a broad black nose, orange front teeth
   const HX = .28, H = (m, x, y, z) => { m.position.set(x - HX, y, z); head.add(m); return m }, ball = (m, x, y, z, a, b, c) => { const o = H(new T.Mesh(new T.SphereGeometry(.5, 20, 14), m), x, y, z); o.scale.set(a, b, c); return o }
   const em = eyeMat('vec3(.020,.010,.005)', 'r-.80')
-  const noseM = mat({ fd: bumpGLSL, f: `float n=fbm(vL*26.),w=vn(vL*34.);alb=vec3(.020,.017,.016)*(.7+.7*n);N=bump(N,vW,.0007*w,1.);gl=.75;` }), dark = mat({ f: 'alb=vec3(.003);gl=.2;' }), whisk = mat({ f: 'alb=vec3(.10,.085,.07);gl=.4;' }), earM = mat({ fd: bumpGLSL, f: `float h=vn(vL*vec3(24.,9.,24.));alb=mix(vec3(.030,.020,.015),vec3(.075,.045,.026),h)*smoothstep(-.15,.5,vL.y+.35);N=bump(N,vW,.0012*h,1.);gl=.12;` })
+  const noseM = mat({ bulk: 2, fd: bumpGLSL, f: `float n=fbm(vL*26.),w=vn(vL*34.);alb=vec3(.020,.017,.016)*(.7+.7*n);N=bump(N,vW,.0007*w,1.);gl=.75;` }), dark = mat({ f: 'alb=vec3(.003);gl=.2;' }), whisk = mat({ f: 'alb=vec3(.10,.085,.07);gl=.4;' }), earM = mat({ fd: bumpGLSL, f: `float h=vn(vL*vec3(24.,9.,24.));alb=mix(vec3(.030,.020,.015),vec3(.075,.045,.026),h)*smoothstep(-.15,.5,vL.y+.35);N=bump(N,vW,.0012*h,1.);gl=.12;` })
   ball(noseM, .4010, .0040, 0, .030, .028, .036); ball(noseM, .4075, -.0080, 0, .013, .024, .015)
   for (const s of [-1, 1]) {
     ball(noseM, .4030, .0000, s * .0135, .023, .022, .020); ball(dark, .4128, .0005, s * .0125, .0080, .0070, .0085)
@@ -87,7 +87,7 @@ export function makeBeaver(W) {
       v: `float len=uK.x*mix(1.,.25,uv.y);P=(M*vec4(p+n*len*sh,1.)).xyz;vX=vec4(sh,len,0.,0.);vT=normalize(cross(N,vec3(0.,0.,1.))+vec3(-.2,-.3,0.));`,
       f: `float sh=vX.x,ring=vUv.x*uK.z,fw=min(fwidth(ring),.02),lay=vUv.y*uK.y+sh*vX.y*1.4,hair=hairs(lay,ring+.004*vn(vec3(lay*20.,ring*60.,1.)),2.,fw);alpha=sh<.01?1.:smoothstep(-.10,.13,(hair-.5)*1.5+.56-sh*.86);if(alpha<.04)discard;
         alb=mix(vec3(.040,.025,.016),mix(vec3(.092,.054,.030),vec3(.036,.026,.021),smoothstep(.45,.95,vUv.y)),smoothstep(.05,.85,sh))*(.80+.42*hair);N=bump(N,vW,.0010*hair,1.);gl=.10;ao=mix(.55,1.,sh);vec3 H1=normalize(uSun+V);`, post: sheen }), 7)); g.add(m); return t }
-  const pawM = mat({ fd: bumpGLSL, f: `float n=fbm(vW*0.+vL*vec3(150.,150.,150.)),w=sin(vL.x*900.)*clamp(1.4-fwidth(vL.x)*700.,0.,1.);alb=vec3(.030,.024,.021)*(.65+.8*n);N=bump(N,vW,.0005*n+.00016*w,1.);gl=.42;` }), webM = mat({ f: `float k=abs(fract(vUv.x+.5)-.5);alb=mix(vec3(.030,.024,.021),vec3(.052,.040,.034),smoothstep(.1,.4,k));tr=vec3(.050,.026,.016)*smoothstep(.12,.4,k);gl=.35;` })
+  const pawM = mat({ bulk: 2, fd: bumpGLSL, f: `float n=fbm(vW*0.+vL*vec3(150.,150.,150.)),w=sin(vL.x*900.)*clamp(1.4-fwidth(vL.x)*700.,0.,1.);alb=vec3(.030,.024,.021)*(.65+.8*n);N=bump(N,vW,.0005*n+.00016*w,1.);gl=.42;` }), webM = mat({ f: `float k=abs(fract(vUv.x+.5)-.5);alb=mix(vec3(.030,.024,.021),vec3(.052,.040,.034),smoothstep(.1,.4,k));tr=vec3(.050,.026,.016)*smoothstep(.12,.4,k);gl=.35;` })
   // A foot along +x: toes with blunt claws, a pad at the ankle and the web between the toes
   const makeFoot = (len, spread, cup, r0, claw, hollow, pad) => {
     const parts = [], o = new T.Group(), L = a => len * (1 - .13 * a * a) * (a < -.6 ? .90 : 1)

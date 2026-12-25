@@ -26,43 +26,44 @@ export function web(toes, len, spread, cup = .15, hollow = .22) {
 export const webF = (skin, toe, tr) => `float k=abs(fract(vUv.x+.5)-.5);float t=1.-smoothstep(.07,.17,k);alb=mix(${skin},${toe},t);tr=${tr}*(1.-t);gl=.3;`
 export const place = (o, p, yaw, pitch, roll = 0) => { o.position.copy(p); o.rotation.set(roll, yaw, pitch, 'YZX') }
 export const dirOf = (yaw, pitch, out) => out.set(cos(yaw) * cos(pitch), sin(pitch), -sin(yaw) * cos(pitch))
-export const eyeMat = (iris, pupil) => mat({ f: `float r=length(vL.xy)/.5;float h=${pupil};vec3 i=${iris};alb=mix(vec3(.003),i,smoothstep(.0,.08,h));alb=mix(alb,vec3(.01),smoothstep(.86,.95,r));gl=.9;sil=0.;` })
+export const eyeMat = (iris, pupil) => mat({ bulk: 2, f: `float r=length(vL.xy)/.5;float h=${pupil};vec3 i=${iris};alb=mix(vec3(.003),i,smoothstep(.0,.08,h));alb=mix(alb,vec3(.01),smoothstep(.86,.95,r));gl=.9;sil=0.;` })
 export const eyeball = (r, m) => { const e = new T.Mesh(new T.SphereGeometry(.5, 20, 14), m); e.scale.setScalar(r * 2); return e }
 
 /* Common loon in summer plumage. Paddles at the surface, puts its face in the water to look
    for fish, then dives and rows with both feet at about 1.8 strokes a second (Clifton & Biewener 2018). */
 function makeLoon(W) {
+  const stripe = 'float stripe(float x,float fw){float w=max(.06,fw);return mix(smoothstep(.5-w,.5+w,abs(fract(x)-.5)*2.),.5,smoothstep(.45,1.1,w));}'
   const g = new T.Group(), body = new T.Group(), feather = `
     float fine=fbm(vec3(vL.x*190.,vL.y*60.,vL.z*60.));`
-  const bodyMat = mat({ solid: true, fd: bumpGLSL, f: feather + `
+  const bodyMat = mat({ solid: true, bulk: 2, fd: bumpGLSL + stripe, f: feather + `
     float up=vUv.y; // 0 back, 1 belly
     float belly=smoothstep(.60,.67,up+.02*sin(vL.x*60.));
     vec3 black=vec3(.012,.013,.014),white=vec3(.70,.69,.63);ao=mix(.7,1.25,smoothstep(-.005,-.09,vW.y));
     alb=mix(black,white,belly);
     // White squares in rows on the back, fine dots on the flanks
-    vec2 q=vec2(vL.x*46.,up*30.);q.x+=.5*mod(floor(q.y),2.);vec2 sqc=abs(fract(q)-.5);
+    vec2 q=vec2(vL.x*46.,up*30.),qw=fwidth(q);q.x+=.5*mod(floor(q.y),2.);vec2 sqc=abs(fract(q)-.5);float qm=max(qw.x,qw.y),qa=clamp(.5*qm,.04,.17),qf=smoothstep(.65,1.5,qm);
     float zone=smoothstep(-.17,-.10,vL.x)*smoothstep(.20,.12,vL.x)*smoothstep(.40,.34,up);
-    float sq=smoothstep(.36,.28,max(sqc.x*1.15,sqc.y))*zone;
-    vec2 d=vec2(vL.x*85.,up*52.);d.x+=.5*mod(floor(d.y),2.);float dot1=smoothstep(.20,.12,length(fract(d)-.5))*(1.-zone)*(1.-belly)*smoothstep(-.24,-.18,vL.x)*smoothstep(.24,.18,vL.x);
+    float sq=mix(smoothstep(.32+qa,.32-qa,max(sqc.x*1.15,sqc.y)),.24,qf)*zone;
+    vec2 d=vec2(vL.x*85.,up*52.),dw=fwidth(d);d.x+=.5*mod(floor(d.y),2.);float dm=max(dw.x,dw.y),da=clamp(.5*dm,.04,.13),dot1=mix(smoothstep(.16+da,.16-da,length(fract(d)-.5)),.085,smoothstep(.6,1.3,dm))*(1.-zone)*(1.-smoothstep(.46,.56,up))*smoothstep(-.24,-.18,vL.x)*smoothstep(.24,.18,vL.x);
     alb=mix(alb,white,max(sq,dot1*.8));
-    float ch=smoothstep(.17,.22,vL.x)*smoothstep(.42,.60,up)*(1.-smoothstep(.72,.8,up));alb=mix(alb,mix(white,black,step(.5,fract(up*26.))),ch);
+    float ch=smoothstep(.17,.22,vL.x)*smoothstep(.42,.60,up)*(1.-smoothstep(.72,.8,up));alb=mix(alb,mix(white,black,stripe(up*26.,fwidth(up*26.))),ch);
     alb*=.8+.35*fine;N=bump(N,vW,.0011*fine,.8);gl=.45;sil=.10*belly;` })
   body.add(new T.Mesh(loft([[-.33, .012, .004, .004, .018], [-.29, .008, .014, .016, .050], [-.22, .0, .052, .044, .078], [-.12, 0, .078, .072, .102], [0, 0, .086, .088, .112], [.11, 0, .080, .084, .102], [.19, .006, .064, .064, .078], [.245, .016, .044, .044, .050], [.27, .022, .030, .030, .034]], 44, 7), bodyMat))
   for (const s of [-1, 1]) { const w = new T.Mesh(loft([[-.26, .040, .006, .006, .010], [-.16, .036, .034, .030, .016], [0, .026, .048, .044, .018], [.12, .022, .042, .038, .016], [.18, .020, .016, .016, .008]], 24, 6), bodyMat); w.position.z = s * .088; w.rotation.x = -s * .30; body.add(w) }
-  const neckMat = mat({ fd: bumpGLSL, f: feather.replace(/vL/g, 'vW') + `
+  const neckMat = mat({ bulk: 2, fd: bumpGLSL + stripe, f: feather.replace(/vL/g, 'vW') + `
     vec3 black=vec3(.010,.016,.014),white=vec3(.74,.73,.68);alb=black;
-    float a=vUv.x,t=vUv.y;float ring=step(.5,fract(a*34.));
+    float a=vUv.x,t=vUv.y;float ring=stripe(a*34.,min(fwidth(a*34.),.5));
     float col=smoothstep(.40,.43,t)*smoothstep(.62,.59,t)*smoothstep(.06,.12,abs(a-.0))*smoothstep(.06,.12,1.-a);alb=mix(alb,mix(black,white,ring),col);
     float thr=smoothstep(.76,.78,t)*smoothstep(.84,.82,t)*smoothstep(.36,.40,a)*smoothstep(.64,.60,a);alb=mix(alb,mix(black,white,ring),thr);
-    float base=smoothstep(.16,.0,t);alb=mix(alb,mix(black,white,step(.5,fract(a*40.))),base*smoothstep(.2,.3,a)*smoothstep(.8,.7,a));
+    float base=smoothstep(.16,.0,t);alb=mix(alb,mix(black,white,stripe(a*40.,min(fwidth(a*40.),.5))),base*smoothstep(.2,.3,a)*smoothstep(.8,.7,a));
     gl=.6;sil=.05;` })
   const neck = new Tube(5, 30, 20, t => mix(.052, .030, ss(t, 0, .55)) + .004 * ss(t, .8, 1), neckMat)
   const head = new T.Group()
-  head.add(new T.Mesh(loft([[-.050, 0, .012, .012, .012], [-.040, .002, .030, .026, .025], [-.012, .005, .036, .031, .029], [.018, .003, .031, .026, .024], [.040, -.002, .018, .017, .014], [.050, -.004, .012, .012, .009]], 28, 5), mat({ f: `alb=vec3(.010,.017,.014);gl=.7;` })))
-  head.add(new T.Mesh(loft([[.036, -.004, .015, .014, .010], [.065, -.005, .011, .010, .0072], [.095, -.006, .0066, .0070, .0045], [.118, -.007, .0026, .0034, .0020], [.126, -.0074, .0004, .0006, .0004]], 18, 4), mat({ f: `alb=vec3(.016,.017,.018);alb=mix(alb,vec3(.002),smoothstep(.0012,.0,abs(vL.y+.006)));gl=.6;` })))
+  head.add(new T.Mesh(loft([[-.050, 0, .012, .012, .012], [-.040, .002, .030, .026, .025], [-.012, .005, .036, .031, .029], [.018, .003, .031, .026, .024], [.040, -.002, .018, .017, .014], [.050, -.004, .012, .012, .009]], 28, 5), mat({ bulk: 2, f: `alb=vec3(.010,.017,.014);gl=.7;` })))
+  head.add(new T.Mesh(loft([[.036, -.004, .015, .014, .010], [.065, -.005, .011, .010, .0072], [.095, -.006, .0066, .0070, .0045], [.118, -.007, .0026, .0034, .0020], [.126, -.0074, .0004, .0006, .0004]], 18, 4), mat({ bulk: 2, f: `alb=vec3(.016,.017,.018);alb=mix(alb,vec3(.002),smoothstep(.0012,.0,abs(vL.y+.006)));gl=.6;` })))
   const em = eyeMat('vec3(.42,.018,.010)', 'r-.42'); for (const s of [-1, 1]) { const e = eyeball(.0062, em); e.position.set(.018, .008, s * .0215); if (s < 0) e.rotation.y = PI; head.add(e) }
   // Legs far back on the body, flattened shanks, big webbed feet
-  const footM = mat({ f: webF('vec3(.05,.05,.045)', 'vec3(.022,.024,.024)', 'vec3(.10,.085,.06)') }), legM = mat({ f: 'alb=vec3(.03,.032,.03);gl=.3;' })
+  const footM = mat({ f: webF('vec3(.05,.05,.045)', 'vec3(.022,.024,.024)', 'vec3(.10,.085,.06)') }), legM = mat({ bulk: 2, f: 'alb=vec3(.03,.032,.03);gl=.3;' })
   const legs = [-1, 1].map(s => { const leg = new Tube(4, 14, 10, t => mix(.013, .0062, t), legM, .45), foot = new T.Mesh(web(3, .105, .52), footM); g.add(leg, foot); return { s, leg, foot } })
   g.add(body, neck, head); onLayers(g, 0, 1); body.children[0].layers.enable(2); g.visible = false
   const L = { L: .75, group: g, hidden: true, pos: V(9, 0, -3), yaw: 0, pitch: 0, roll: 0, v: 0, w: 0, m: 'away', t: 0, T: R(45, 90), stroke: 0, face: 0, look: 0, reach: 0, near: false }
@@ -96,7 +97,7 @@ function makeLoon(W) {
     const up = L.under ? 0 : 1, F = L.face, st = L.under ? 1 : 0, bob = .012 * sin(L.stroke * 2 * PI - .6) * st, set = (p, x, yy, z) => p.set(x, yy, z).applyMatrix4(body.matrixWorld)
     const h = [mix(mix(.27, .40, F), .50 + bob + .05 * L.reach, st), mix(mix(.235, -.055, F), .012, st)], m = [mix(mix(.29, .355, F), .385, st), mix(mix(.12, .085, F), .030, st)], lk = L.look * F
     set(neck.pts[0], .20, .012, 0); set(neck.pts[1], .275, mix(.036, .024, st), 0); set(neck.pts[2], m[0], m[1], .01 * lk); set(neck.pts[3], mix(h[0] - .01, h[0] - .045, max(st, 0)), h[1] + mix(-.028 + .075 * F, 0, st), .02 * lk); set(neck.pts[4], h[0], h[1], .03 * lk)
-    neck.up.set(0, 1, 0).applyQuaternion(body.quaternion); neck.update()
+    ;(neck.side ||= V()).set(0, 0, 1).applyQuaternion(body.quaternion); neck.update() // the side stays the same when the neck stands upright
     head.position.copy(neck.pts[4]); head.rotation.set(L.roll, L.yaw - lk * .8, L.pitch * st + mix(0, -.55, F * (1 - st)), 'YZX')
     // Both feet sweep out and back together under water, one after the other on the surface.
     for (const { s, leg, foot } of legs) {
@@ -112,7 +113,7 @@ function makeLoon(W) {
 /* Painted turtle. Swims with diagonal pairs of limbs, rests at the surface to breathe. */
 function makeTurtle(W) {
   const g = new T.Group(), shell = new T.Group(), S = 1
-  const top = mat({ solid: true, fd: bumpGLSL, f: `
+  const top = mat({ solid: true, bulk: 2, fd: bumpGLSL, f: `
     vec2 q=vL.xz*vec2(1.,1.);float r=vUv.y;
     // Scutes: a row down the middle, a row on each side and small plates along the rim
     float x=q.x*34.,z=q.y;float lane=smoothstep(.0225,.0240,abs(z));
@@ -123,11 +124,11 @@ function makeTurtle(W) {
     N=bump(N,vW,-.0012*seam,1.);gl=.5;` })
   const carap = loft([[-.076, .002, .003, .002, .018], [-.068, .002, .013, .004, .040], [-.045, .002, .027, .006, .055], [-.01, .002, .034, .008, .060], [.03, .002, .029, .008, .054], [.058, .002, .017, .006, .039], [.072, .002, .004, .003, .018]], 48, 6)
   const plast = loft([[-.066, 0, .003, .003, .022], [-.05, -.004, .004, .007, .038], [0, -.005, .005, .009, .042], [.045, -.004, .004, .007, .036], [.063, -.001, .003, .003, .020]], 30, 5)
-  shell.add(new T.Mesh(carap, top)); const pl = new T.Mesh(plast, mat({ f: `float s=max(smoothstep(.0012,.0004,abs(vL.z)),smoothstep(.93,.97,abs(fract(vL.x*30.)-.5)*2.));alb=mix(vec3(.55,.36,.055),vec3(.30,.10,.02),fbm(vL*30.)*.5);alb*=1.-.45*s;gl=.4;` })); pl.position.y = -.008; shell.add(pl)
-  const skin = (st) => mat({ f: `alb=vec3(.026,.030,.017)*(.8+.5*fbm(vW*120.));${st}gl=.35;` })
+  shell.add(new T.Mesh(carap, top)); const pl = new T.Mesh(plast, mat({ bulk: 2, f: `float s=max(smoothstep(.0012,.0004,abs(vL.z)),smoothstep(.93,.97,abs(fract(vL.x*30.)-.5)*2.));alb=mix(vec3(.55,.36,.055),vec3(.30,.10,.02),fbm(vL*30.)*.5);alb*=1.-.45*s;gl=.4;` })); pl.position.y = -.008; shell.add(pl)
+  const skin = (st) => mat({ bulk: 2, f: `alb=vec3(.026,.030,.017)*(.8+.5*fbm(vW*120.));${st}gl=.35;` })
   const stripe = 'float k=abs(fract(vUv.x*7.)-.5);alb=mix(alb,vec3(.55,.42,.045),smoothstep(.13,.07,k)*.9);'
   const neck = new Tube(4, 18, 14, t => mix(.0135, .0105, t), skin(stripe)), head = new T.Group()
-  head.add(new T.Mesh(loft([[-.012, 0, .009, .009, .0095], [.0, .001, .0112, .0095, .0112], [.012, .001, .0095, .0085, .0095], [.021, -.0005, .006, .0065, .0062], [.0255, -.001, .002, .003, .0025]], 22, 5), mat({ f: `alb=vec3(.026,.030,.017);float s=smoothstep(.0016,.0008,abs(vL.y+.0008-.12*vL.x))+smoothstep(.0014,.0006,abs(vL.y+.0052));alb=mix(alb,vec3(.58,.44,.05),clamp(s,0.,1.)*step(vL.x,.013));vec2 q=(vL.xy-vec2(-.004,.0045))/vec2(.0055,.0025);alb=mix(alb,vec3(.62,.46,.05),smoothstep(1.1,.8,length(q)));gl=.5;` })))
+  head.add(new T.Mesh(loft([[-.012, 0, .009, .009, .0095], [.0, .001, .0112, .0095, .0112], [.012, .001, .0095, .0085, .0095], [.021, -.0005, .006, .0065, .0062], [.0255, -.001, .002, .003, .0025]], 22, 5), mat({ bulk: 2, f: `alb=vec3(.026,.030,.017);float s=smoothstep(.0016,.0008,abs(vL.y+.0008-.12*vL.x))+smoothstep(.0014,.0006,abs(vL.y+.0052));alb=mix(alb,vec3(.58,.44,.05),clamp(s,0.,1.)*step(vL.x,.013));vec2 q=(vL.xy-vec2(-.004,.0045))/vec2(.0055,.0025);alb=mix(alb,vec3(.62,.46,.05),smoothstep(1.1,.8,length(q)));gl=.5;` })))
   const em = eyeMat('vec3(.50,.40,.06)', 'max(r-.40,abs(vL.y)*2.-.9*step(.86,abs(vL.x)*2.))'); for (const s of [-1, 1]) { const e = eyeball(.0029, em); e.position.set(.0115, .0036, s * .0082); if (s < 0) e.rotation.y = PI; head.add(e) }
   const limb = skin('float k=smoothstep(.10,.05,abs(vUv.x-.25));alb=mix(alb,vec3(.24,.034,.014),k*.8);'), fm = mat({ f: webF('vec3(.045,.045,.024)', 'vec3(.028,.032,.018)', 'vec3(.10,.07,.03)') })
   const legs = [[.046, .036, 1, 0, .034], [.046, -.036, 1, .5, .034], [-.046, .034, 0, .5, .036], [-.046, -.034, 0, 0, .036]].map(([x, z, front, ph, len]) => { const t = new Tube(3, 10, 12, q => mix(front ? .0125 : .0135, .0085, q), limb, .8), f = new T.Mesh(web(5, front ? .024 : .032, .62, .1, .12), fm); g.add(t, f); return { x, z, s: sign(z), front, ph, len, t, f } })
@@ -170,9 +171,9 @@ function makeTurtle(W) {
 function makeFrog(W) {
   const g = new T.Group(), body = new T.Group(), A = .062 // half the body length
   const skin = `float n=fbm(vL*60.);float up=vUv.y;vec3 back=mix(vec3(.055,.075,.018),vec3(.10,.13,.03),n),belly=mix(vec3(.56,.52,.34),vec3(.26,.25,.13),smoothstep(.45,.65,fbm(vL*42.)));alb=mix(back,belly,smoothstep(.52,.72,up+.08*(n-.5)));`
-  body.add(new T.Mesh(loft([[-.066, .002, .006, .006, .010], [-.05, .004, .018, .016, .026], [-.015, .003, .024, .024, .036], [.018, .002, .022, .021, .035], [.044, .001, .017, .012, .029], [.060, -.001, .009, .007, .017], [.067, -.002, .002, .003, .005]], 32, 6), mat({ solid: true, fd: bumpGLSL, f: skin + `float ear=length((vL.xy-vec2(.021,.009))/vec2(.0085,.0085));alb=mix(alb,vec3(.085,.075,.026),smoothstep(1.,.86,ear)*step(.02,abs(vL.z)));alb*=1.-.4*smoothstep(.10,.03,abs(ear-1.));N=bump(N,vW,.0012*n,.8);gl=.6;` })))
+  body.add(new T.Mesh(loft([[-.066, .002, .006, .006, .010], [-.05, .004, .018, .016, .026], [-.015, .003, .024, .024, .036], [.018, .002, .022, .021, .035], [.044, .001, .017, .012, .029], [.060, -.001, .009, .007, .017], [.067, -.002, .002, .003, .005]], 32, 6), mat({ solid: true, bulk: 2, fd: bumpGLSL, f: skin + `float ear=length((vL.xy-vec2(.021,.009))/vec2(.0085,.0085));alb=mix(alb,vec3(.085,.075,.026),smoothstep(1.,.86,ear)*step(.02,abs(vL.z)));alb*=1.-.4*smoothstep(.10,.03,abs(ear-1.));N=bump(N,vW,.0012*n,.8);gl=.6;` })))
   const em = eyeMat('vec3(.50,.36,.07)*(.7+.5*fbm(vL*20.))', 'max(abs(vL.x)*1.1,abs(vL.y)*1.9)-.22'); for (const s of [-1, 1]) { const e = eyeball(.0082, em); e.position.set(.034, .019, s * .0195); e.rotation.y = s < 0 ? PI : 0; body.add(e) }
-  const lm = mat({ solid: true, f: `float n=fbm(vW*70.);alb=mix(vec3(.06,.08,.02),vec3(.12,.14,.04),n);float bar=smoothstep(.62,.75,sin(vUv.y*24.));alb=mix(alb,vec3(.025,.032,.010),bar*.7*step(abs(vUv.x-.5),.42)+0.);alb=mix(alb,vec3(.42,.38,.20),smoothstep(.36,.46,abs(vUv.x-.5))*.0+.06);alb*=.72;gl=.5;` })
+  const lm = mat({ solid: true, bulk: 2, f: `float n=fbm(vW*70.);alb=mix(vec3(.06,.08,.02),vec3(.12,.14,.04),n);float bar=smoothstep(.62,.75,sin(vUv.y*24.));alb=mix(alb,vec3(.025,.032,.010),bar*.7*step(abs(vUv.x-.5),.42)+0.);alb=mix(alb,vec3(.42,.38,.20),smoothstep(.36,.46,abs(vUv.x-.5))*.0+.06);alb*=.72;gl=.5;` })
   const fm = mat({ f: webF('vec3(.10,.10,.035)', 'vec3(.07,.08,.022)', 'vec3(.24,.18,.05)') })
   const hind = [-1, 1].map(s => { const t = new Tube(6, 34, 12, q => q < .42 ? mix(.0125, .0105, abs(q - .15) / .27) + .003 * sin(q / .42 * PI) : q < .78 ? mix(.0078, .0044, (q - .42) / .36) + .0032 * sin((q - .42) / .36 * PI) : .0040, lm), f = new T.Mesh(web(5, .052, .55, .08, .16), fm); g.add(t, f); return { s, t, f } })
   const fore = [-1, 1].map(s => { const t = new Tube(4, 14, 10, q => mix(.0065, .0038, q), lm), f = new T.Mesh(web(4, .017, .8, .1, .7), fm); g.add(t, f); return { s, t, f } })
@@ -208,7 +209,7 @@ function makeFrog(W) {
 
 /* American eel. Hides by day and hunts along the mud at night. Swims with its whole body. */
 function makeEel(W) {
-  const L = .62, N = 22, m = mat({ fd: bumpGLSL, f: `float a=abs(vUv.x-.5)*2.;float up=1.-a;alb=mix(vec3(.040,.040,.018),vec3(.42,.36,.15),smoothstep(.52,.80,1.-abs(vUv.x*2.-1.)));alb*=.85+.3*fbm(vW*50.);gl=.75;sil=.07;` })
+  const L = .62, N = 22, m = mat({ bulk: 2, fd: bumpGLSL, f: `float a=abs(vUv.x-.5)*2.;float up=1.-a;alb=mix(vec3(.040,.040,.018),vec3(.42,.36,.15),smoothstep(.52,.80,1.-abs(vUv.x*2.-1.)));alb*=.85+.3*fbm(vW*50.);gl=.75;sil=.07;` })
   const body = new Tube(N, 70, 16, t => .019 * pow(sin(PI * min(1, .075 + t * .95)), .55) * (1 - .45 * t) + .0015, m, t => 1 - .55 * ss(t, .35, 1)), g = new T.Group()
   const finG = new T.PlaneGeometry(1, 1, 60, 1), fin = new T.Mesh(finG, mat({ f: `alb=mix(vec3(.05,.048,.02),vec3(.16,.13,.05),abs(vUv.y-.5)*2.);tr=alb*.8;gl=.3;` })), em = eyeMat('vec3(.40,.32,.12)', 'r-.45'), eyes = [-1, 1].map(s => { const e = eyeball(.0042, em); e.s = s; g.add(e); return e })
   const pf = [-1, 1].map(s => { const f = new T.Mesh(web(4, .024, .6, .1, .05), fin.material); f.s = s; g.add(f); return f })

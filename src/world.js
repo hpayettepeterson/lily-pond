@@ -54,10 +54,19 @@ function sky(ms) {
 
 // Water temperature and ice of a shallow pond from daily mean air temperatures (°C) and snowfall (cm).
 export function pondBudget(days) {
-  let w = max(1, days.slice(0, 7).reduce((s, d) => s + d.t, 0) / 7 + 2), ice = 0, snow = 0
-  for (const { t, snowfall = 0, doy } of days) {
-    const te = t + 3 + 2 * cos((doy - 172) / 365 * 2 * PI) // sun on the water
-    if (ice > 0) { snow = max(0, snow + snowfall / 100 - max(0, t) * .004); if (te < 0) ice += -te * 86400 * 2.2 / (3.06e8 * (ice + .06 + 6 * snow)); else ice -= te * .0045; w = 1.5; if (ice <= 0) { ice = snow = 0; w = .5 } }
+  let w = max(1, days.slice(0, 7).reduce((s, d) => s + d.t, 0) / 7 + 2), ice = 0, snow = 0, melted = 0
+  for (const { t, snowfall = 0, rain = 0, doy } of days) {
+    const sun = cos((doy - 172) / 365 * 2 * PI), te = t + 3 + 2 * sun // sun on the water
+    if (ice > 0) {
+      // Snow on the ice settles and melts. "melted" is its depth as water.
+      const fresh = snowfall / 100; melted += fresh * .1; snow = melted > 0 ? max(snow * .93 + fresh, melted / .45) : 0
+      const m = min(melted, max(0, t) * .003 + (t > 1 ? rain * .0003 : 0)); if (melted > 0) snow *= 1 - m / melted; melted -= m; if (melted < .001) melted = snow = 0
+      // Cold: the ice grows from below, more slowly under snow. Heavy snow presses it under water, and the wet snow freezes too.
+      if (t < -.5) { const flood = max(0, melted - .083 * ice); if (flood > 0) { const z = min(flood, .03); ice += z; melted -= z * .3; snow = max(0, snow - z) } ice += -(t + .5) * 86400 * 2.2 / (3.06e8 * (ice + .08 + 5 * snow)) }
+      // Mild days and a high spring sun: the bare ice melts from above.
+      const bare = melted < .004 ? 1 : .25; ice -= max(0, t + 2 * (1 + sun) * bare) * .005 * bare
+      w = 1.5; if (ice <= 0) { ice = snow = melted = 0; w = .8 }
+    }
     else { w += (te - w) / (w < 4 && te < w ? 3.5 : 6); if (w < 0) { w = 1; ice = .012 } }
   }
   return { water: w, ice, snow }
@@ -65,10 +74,10 @@ export function pondBudget(days) {
 const typical = doy => ({ t: 7.7 + 12.8 * cos((doy - 206) / 365 * 2 * PI), doy, snowfall: 0 })
 
 async function fetchWeather() {
-  const u = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code,cloud_cover,precipitation,snow_depth,wind_speed_10m&daily=temperature_2m_mean,snowfall_sum&past_days=90&forecast_days=1&timezone=America%2FNew_York`
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code,cloud_cover,precipitation,snow_depth,wind_speed_10m&daily=temperature_2m_mean,snowfall_sum,precipitation_sum&past_days=90&forecast_days=1&timezone=America%2FNew_York`
   const r = await fetch(u, { signal: AbortSignal.timeout(15000), referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error('weather ' + r.status)
   const { current: c, daily: d } = await r.json(), code = c.weather_code
-  const days = d.time.map((s, i) => ({ t: d.temperature_2m_mean[i], snowfall: d.snowfall_sum[i] || 0, doy: Math.round((Date.parse(s) - Date.parse(s.slice(0, 4) + '-01-01')) / 864e5) + 1 })).filter(x => Number.isFinite(x.t))
+  const days = d.time.map((s, i) => ({ t: d.temperature_2m_mean[i], snowfall: d.snowfall_sum[i] || 0, rain: d.precipitation_sum[i] || 0, doy: Math.round((Date.parse(s) - Date.parse(s.slice(0, 4) + '-01-01')) / 864e5) + 1 })).filter(x => Number.isFinite(x.t))
   const snowing = code >= 71 && code <= 77 || code === 85 || code === 86, storm = code >= 95, wet = storm || code >= 51 && code <= 67 || code >= 80 && code <= 82, fog = code === 45 || code === 48
   const heavy = [65, 67, 82, 97, 99].includes(code) ? 1 : [63, 66, 81, 95, 96].includes(code) ? .65 : code >= 51 && code <= 57 ? .2 : .4
   const wx = { cloud: clamp(c.cloud_cover / 100, 0, 1), rain: wet ? heavy : 0, snow: snowing ? clamp(.35 + c.precipitation * .4, .35, 1) : 0, wind: clamp(c.wind_speed_10m / 40, .04, 1), fog: fog ? 1 : 0, storm: storm ? 1 : 0 }

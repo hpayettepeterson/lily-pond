@@ -28,7 +28,7 @@ export function mat({ v = '', vd = '', f = '', fd = '', post = '', uniforms = {}
         cut(vW);
         vec3 N=normalize(vN),V=normalize(cameraPosition-vW);
         ${solid ? 'if(uMir>.5&&uMir<1.5&&dot(N,V)<0.)discard;' : ''} // no view into a floating body from above
-        ${bulk ? 'N=normalize(N+V*max(0.,.04-dot(N,V)));' : 'if(dot(N,V)<0.)N=-N;'}
+        ${bulk ? (bulk === 2 ? 'if(!gl_FrontFacing&&dot(N,V)<0.)N=-N;' : '') + 'N=normalize(N+V*max(0.,.04-dot(N,V)));' : 'if(dot(N,V)<0.)N=-N;'} // round bodies: no flip of the light at the edge; 2 = open at the ends
         vec3 alb=vec3(.2),tr=vec3(0.);float gl=.1,sil=0.,ao=1.,alpha=1.,cov=1.;
         ${f}
         vec3 c=lit(vW,N,V,alb,gl,sil,tr,ao);
