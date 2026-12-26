@@ -91,7 +91,7 @@ function eagle() {
     fragmentShader: glsl + 'varying vec3 vC,vN,vW;void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 E=uSkyCol*(.75+.75*N.y)+uSunCol*.8*max(dot(N,uSunAir),0.);vec3 c=mix(vC*E,uSkyCol*vec3(.92,1.,1.06)*.8,.10);gl_FragColor=vec4(c,1.);}' })); m.frustumCulled = false; return m
 }
 
-export function line({ scene, cam, gl, life, world, change, canvas }) {
+export function line({ scene, cam, gl, post, life, world, change, canvas }) {
   life.W.close = true // the eye is close to the surface: in cold water some fish must pass near it
   U.uPadLight.value = .45; world.low = [.25, VIEW + .36] // in a chosen season the moon stands low over the trees
   const W = life.W, s = paintShore(), A = { tShore: { value: s.full }, tBare: { value: s.bare }, uStar: { value: new T.Matrix3() }, uMilky: { value: 0 }, uLod: { value: 1.6 }, uAlt: { value: .5 }, uCover: { value: 0 }, uFog: { value: 0 }, uMoon: { value: .9 }, uSlab: { value: new T.Vector2() } }
@@ -150,11 +150,11 @@ export function line({ scene, cam, gl, life, world, change, canvas }) {
     float t=vX.y,k=vX.x;if(k<3.5){alb=mix(vec3(.60,.61,.52),vec3(.74,.74,.73),smoothstep(.0,.5,t));alb=mix(alb,vec3(.74,.60,.62),.18*smoothstep(1.5,.0,k)*smoothstep(.4,1.,t));tr=vec3(.46,.47,.42);gl=.12;ao=mix(.55,1.,t)*mix(1.,.86,k/4.);}
     else if(k<4.5){alb=mix(vec3(.10,.14,.04),vec3(.15,.09,.045),t);gl=.3;}else{alb=mix(vec3(.62,.34,.03),vec3(.80,.52,.05),t);tr=alb*.4;gl=.1;ao=.9;}` }), BLOOMS.map((p, i) => ({ p: [p.x, 0, p.z], r: [0, p.yaw, 0], s: p.R * (1.02 + .1 * (i % 3)) })), [3]); scene.add(fl)
 
-  const quad = new T.Scene(), qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), Q = { ...uni, tA: { value: rt.texture }, uRes: { value: new T.Vector2() }, uTan: { value: .7 }, uPD: { value: .6 }, uRot: { value: new T.Matrix3() }, uE: { value: new T.Vector3() }, uFw: { value: new T.Vector3(0, 0, -1) }, uExp: { value: 1 }, uDa: { value: 0 }, uFall: { value: new T.Vector2() } }
+  const quad = new T.Scene(), qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), Q = { ...uni, tA: { value: rt.texture }, uRes: { value: new T.Vector2() }, uTan: { value: .7 }, uPD: { value: .6 }, uRot: { value: new T.Matrix3() }, uE: { value: new T.Vector3() }, uFw: { value: new T.Vector3(0, 0, -1) }, uExp: { value: 1 }, uDa: { value: 0 }, uGrain: { value: 1 }, uFall: { value: new T.Vector2() } }
   const tri = new T.BufferGeometry(); tri.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
   const over = new T.Mesh(tri, new T.ShaderMaterial({ uniforms: Q, depthTest: false, depthWrite: false, transparent: true, vertexShader: 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader: glsl + waveGLSL + snowTop + `
-      varying vec2 u;uniform float uDa;uniform sampler2D tA;uniform vec2 uRes,uFall;uniform float uTan,uPD,uExp;uniform mat3 uRot;uniform vec3 uE,uFw;
+      varying vec2 u;uniform float uDa,uGrain;uniform sampler2D tA;uniform vec2 uRes,uFall;uniform float uTan,uPD,uExp;uniform mat3 uRot;uniform vec3 uE,uFw;
       vec3 curve(vec3 x){x*=.72;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
       vec3 grade(vec3 c){c*=uExp;vec2 v=(u-.5)*vec2(1.,.82);c*=1.-.62*dot(v,v)*1.1;c=curve(c);c=mix(c,c*c*(3.-2.*c),.42);return pow(c,vec3(1./2.2));}
       vec3 at(vec2 p){return textureLod(tA,p,0.).rgb+max(textureLod(tA,p,5.).rgb-1.4,0.)*.10+max(textureLod(tA,p,7.).rgb-1.2,0.)*.08;}
@@ -191,7 +191,7 @@ export function line({ scene, cam, gl, life, world, change, canvas }) {
           float s1=0.;if(uFall.y>.02)for(int i=0;i<5;i++){float f=float(i),z=7.+6.*f;vec2 g=vec2(q.x+.06*sin(uTime*.6+f*2.+q.y*3.)+uTime*uWind*.12,q.y+uTime*(.34-.045*f))*z+f*5.;vec2 id=floor(g),o=fract(g)-.5-.55*(vec2(hash(id+2.),hash(id+6.))-.5);float R=(.07+.05*hash(id))*(1.+.4*f*.25);s1+=step(hash(id+f*7.),uFall.y*.62)*smoothstep(R,R*.35,length(o));}
           c=mix(c,vec3(clamp(dot(uSkyCol,vec3(.3,.6,.1))*uExp*1.10,0.,.93))*vec3(.985,.99,1.),min(s1,1.)*.80);
         }
-        c+=(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,78.233)))*43758.5453)-.5)*.014;
+        c+=(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,78.233)))*43758.5453)-.5)*.014*uGrain;
         float da=uDa,A=1.-(1.-a)*(1.-da);gl_FragColor=vec4(c*a/max(A,1e-3),A);
       }` })); over.frustumCulled = false; quad.add(over)
 
@@ -200,7 +200,8 @@ export function line({ scene, cam, gl, life, world, change, canvas }) {
   const v2 = new T.Vector2(), up = new T.Euler(0, 0, 0, 'YXZ'); let pd = .6, B0 = .5
   const can = () => W.here.eagle && W.dark < .6 && world.w.fog < .5 && world.w.rain < .5, P0 = ea.position, fly = (s = Math.random() < .5 ? -1 : 1) => { if (can() && !E.on) { E.on = 1; E.t = 16; E.s = s } }
   return {
-    start: {}, barAt: 'bottom', A, stars, fly, bright: () => (world.alt ?? 1) > -.05 ? Q.uExp.value * B0 : 0,
+    cut: { low: .64, mirror: [.28, .58], high: .38 }, targets: [rt, mr], start: {}, barAt: 'bottom', // only these parts of the pictures are seen
+    A, stars, fly, bright: () => (world.alt ?? 1) > -.05 ? Q.uExp.value * B0 : 0,
     ui(box) { box.append(...clock(world, change), ...animals(life, n => { if (n === 'Beaver') W.beaver.call(world.env.iced ? 'cross' : ['surface', 'slap', 'carry'][E.b++ % 3]); else if (n !== 'Eagle') life.call(n); else fly() }, n => n !== 'Eagle' || can())) },
     // The eagle turns in wide circles and drifts over the far shore; mostly it glides, sometimes it beats its wings a few times.
     step(dt) {
@@ -211,9 +212,9 @@ export function line({ scene, cam, gl, life, world, change, canvas }) {
     },
     // the lower half: the eye just under the surface, looking slightly down
     camera(c, t) { const p = c.aspect < 1 ? -.02 : -.035; c.position.set(.010 * sin(t * .23), -.075, .010 * sin(t * .17)); c.rotation.set(p, YAW + .003 * sin(t * .19), 0, 'YXZ'); c.updateMatrixWorld() },
-    over(t) {
-      gl.getDrawingBufferSize(v2); const w = v2.x, h = v2.y; if (rt.width !== w || rt.height !== h) { rt.setSize(w, h); mr.setSize(w >> 1, h >> 1) }
-      const ice = U.uIce.value > .5 ? world.env.ice : 0, half = cam.fov * PI / 360; pd = ice ? 1.9 : .62
+    over(t, high = true, from = 0) {
+      gl.getDrawingBufferSize(v2); if (post.out) v2.set(post.out.width, post.out.height); Q.uGrain.value = post.out ? 0 : 1; const w = v2.x, h = v2.y; if (rt.width !== w || rt.height !== h) { rt.setSize(w, h); mr.setSize(w >> 1, h >> 1) } const ice = U.uIce.value > .5 ? world.env.ice : 0, y1 = h * from * (ice ? .3 : 1) | 0; rt.scissorTest = from > 0; rt.scissor.set(0, y1, w, h - y1) // bright snow shines over its edge, so it needs a larger part
+      const half = cam.fov * PI / 360; pd = ice ? 1.9 : .62
       // The line lies a little above the middle of the picture. From that follows how far the upper eye looks down.
       const y0 = .10 * tan(half), eye = EYE + (ice ? .02 + .21 * world.env.snow : 0), pitch = -atan(eye / pd) - atan(y0)
       air.fov = cam.fov; air.aspect = cam.aspect; air.updateProjectionMatrix(); air.position.set(cam.position.x, eye + (ice ? 0 : .35 * waveHeight(0, -.3, t)), cam.position.z); air.rotation.set(pitch, cam.rotation.y, .0022 * sin(t * .5), 'YXZ'); air.updateMatrixWorld()
@@ -225,9 +226,9 @@ export function line({ scene, cam, gl, life, world, change, canvas }) {
       B0 = B; Q.uExp.value = min(11, .92 * (.87 / B) ** .70) * (ice ? 1 - .30 * world.env.snow : 1); Q.uRes.value.set(w, h); Q.uTan.value = tan(half); A.uLod.value = Math.log2(2 * tan(half) / h / (.25 / 512)); Q.uPD.value = pd; Q.uRot.value.setFromMatrix4(air.matrixWorld); Q.uE.value.copy(air.position); Q.uFw.value.set(-sin(air.rotation.y), 0, -cos(air.rotation.y)); A.uSlab.value.set(max(.05, ice), .16 * world.env.snow); Q.uFall.value.set(world.w.rain, world.w.snow)
       // light above the ice is not weakened by the ice
       const pass = U.uPass.value; U.uSkyCol.value.multiplyScalar(1 / pass); const mirMode = U.uMir.value
-      U.uMir.value = 5; gl.setRenderTarget(mr); gl.setClearColor(0, 0); gl.clear(); gl.render(scene, mir)
+      if (high) { U.uMir.value = 5; gl.setRenderTarget(mr); gl.setClearColor(0, 0); gl.clear(); gl.render(scene, mir) }
       U.uMir.value = 4; gl.setRenderTarget(rt); gl.clear(); gl.render(scene, air)
-      U.uMir.value = mirMode; gl.setRenderTarget(null); gl.render(quad, qc); U.uSkyCol.value.multiplyScalar(pass)
+      U.uMir.value = mirMode; gl.setRenderTarget(post.out); gl.render(quad, qc); U.uSkyCol.value.multiplyScalar(pass)
     }
   }
 }

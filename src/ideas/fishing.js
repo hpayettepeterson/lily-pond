@@ -3,9 +3,10 @@ import { U, glsl } from '../water.js'
 import { mat, join, onLayers } from '../mat.js'
 import { V, R, clamp, mix, ss, wrap, ease, solid, Tube, rippleAt, floorY } from '../actors.js'
 import { el, picker, clock, words } from './bar.js'
+import { finger, away } from './panel.js'
 const { sin, cos, PI, hypot, max, min, exp, abs, sqrt, atan2, asin, round, floor, log10, pow } = Math
 
-// Fishing. The mouse is the rod: the lure follows the pointer on a line. The fish decide.
+// Fishing. The mouse or a finger is the rod: the lure follows on a line. The fish decide.
 const PZ = -1.42 // the lure stays in this plane, in metres in front of the eye
 const HX = -.12, HR = .127 // the hole in the ice: a 10-inch auger
 // Each lure moves in its own way, and the bass want to see it move like that.
@@ -97,8 +98,18 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
   /* the rod */
   const ray = new T.Raycaster(), pt = new T.Vector2()
   const aim = (x, y) => { if (ice()) return lure.want.set(HX + clamp((x - HX) * .12, -.07, .07), clamp(y, floorY(HX, PZ) + .02, -.05), PZ); lure.want.set(clamp(x, -W.edge(PZ, -.06), W.edge(PZ, -.06)), clamp(y, floorY(x, PZ) + .02, -.012), PZ) }
-  const point = e => { pt.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(pt, cam); const { origin: o, direction: d } = ray.ray, k = (PZ - o.z) / min(-1e-3, d.z); aim(o.x + d.x * k, o.y + d.y * k) }
-  addEventListener('pointermove', point); addEventListener('pointerdown', point)
+  // With a mouse, the lure goes to the pointer. A finger would cover the lure. So the lure copies the way of the finger, from the place where the lure is.
+  let by = finger() ? 'your finger' : 'the mouse', touch = null
+  const point = e => {
+    const soft = e.pointerType === 'touch'; if (soft && (e.target !== canvas || touch && touch.id !== e.pointerId)) return
+    pt.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(pt, cam); const { origin: o, direction: d } = ray.ray, k = (PZ - o.z) / min(-1e-3, d.z), x = o.x + d.x * k, y = o.y + d.y * k, w = lure.want
+    by = soft ? 'your finger' : 'the mouse'; if (!soft) return aim(x, y)
+    if (e.type === 'pointerdown') { if (!H && lure.in) w.copy(lure.pos) } else if (touch) aim(ice() ? HX + (w.x - HX) / .12 + x - touch.x : w.x + x - touch.x, w.y + y - touch.y); else return
+    touch = { id: e.pointerId, x, y }
+  }
+  // Without the finger, the worm and the jig sink to the bottom.
+  const lift = e => { if (touch?.id !== e.pointerId) return; touch = null; if (!H && LURES[lure.kind].sink > .1) lure.want.y = floorY(lure.want.x, PZ) + .02 }
+  addEventListener('pointermove', point); addEventListener('pointerdown', point); addEventListener('pointerup', lift); addEventListener('pointercancel', lift)
 
   function choose(k) { if (H || held) return; lure.kind = k; lure.L = LURES[k].L; cast(lure.want.x); for (const b of W.bass) b.wary = min(b.wary || 0, 3); say(LURES[k].hint, 9) }
   function cast(x) { if (ice()) x = HX; lure.in = true; lure.pos.set(x, ice() ? -.06 : -.02, PZ); lure.v.set(0, -.4, 0); splash(lure.pos, .35, 5) }
@@ -149,24 +160,25 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
     const d = b.pos.distanceTo(lure.pos)
     if (b.guards) { if (lure.pos.distanceTo(b.brood.at) < .60 && R() < dt * 1.6) bite(b, .10); return } // the father clears the nest
     const front = T0.copy(lure.pos).sub(b.pos).dot(b.heading(A)) / max(d, .01)
-    if (d < SIGHT && front > -.55) { b.see = (b.see || 0) + dt * (.07 + .60 * min(1, lure.act * 1.7)) * mix(.22, 1, W.act) * (1.35 - d / SIGHT) * (W.dark > .7 ? .5 : 1) * (b.L < .3 ? .55 : 1) * (W.iced ? .85 : 1); if (b.see > .7 && !W.bass.some(o => o !== b && o.m === 'lure')) { b.see = 0; b.keen = 0; b.mood('lure', R(13, 22)); say('A bass has seen the lure.') } } else b.see = max(0, (b.see || 0) - dt * .1)
+    if (d < SIGHT && front > -.55) { b.see = (b.see || 0) + dt * (.07 + .60 * min(1, lure.act * 1.7)) * mix(.22, 1, W.act) * (1.35 - d / SIGHT) * (W.dark > .7 ? .5 : 1) * (b.L < .3 ? .55 : 1) * (W.iced ? .85 : 1); if (b.see > .7 && !W.bass.some(o => o !== b && o.m === 'lure')) { b.see = 0; b.keen = 0; b.mood('lure', R(13, 22)); if (!H) say('A bass has seen the lure.') } } else b.see = max(0, (b.see || 0) - dt * .1)
   }
-  function follow(b, dt) {
+  function follow(b, dt) { // a second bass often swims behind a hooked one, but it does not bite then
+    const tell = s => { if (!H) say(s) }
     const K = LURES[lure.kind], p = lure.pos, to = D.copy(p).sub(b.pos), d = to.length(); to.divideScalar(max(d, .01)); const hold = b.L * .5 + .12 + .04 * sin(b.age * .7), g = A.copy(p).addScaledVector(to, -hold), near = d < hold + .24, a = lure.act; g.y -= .025
     b.drift.multiplyScalar(exp(-dt * 3)); b.finT = d < 1 ? .95 : .55; b.jawT = b.gillT = 0
     if (d > hold + .09) { const q = b.toward(g); b.go = clamp(q * 2.6 + (K.swims ? max(0, lure.v.dot(to)) / b.L : 0), .30, K.swims ? 3.4 : 2.0) * mix(.5, 1, W.act) } else { b.dir.copy(to); b.go = 0; b.drift.addScaledVector(to, (d - hold) * dt * 2.4) }
-    if (near && !b.told) { b.told = true; say('It follows. ' + K.next) }
+    if (near && !b.told) { b.told = true; tell('It follows. ' + K.next) }
     let chance
     if (K.swims) { // it wants a small fish that swims on; one that stops is not interesting
       b.keen = max(0, b.keen + dt * (lure.swim > .3 ? near ? .20 + .3 * min(1, a / .3) : .05 : lure.still > .5 ? -.35 : 0) * mix(.45, 1, W.act)); chance = lure.swim > 1.8
-      if (near && lure.still > .9 && !b.nudged) { b.nudged = true; say('Do not stop. ' + K.next) } if (!lure.still) b.nudged = false
+      if (near && lure.still > .9 && !b.nudged) { b.nudged = true; tell('Do not stop. ' + K.next) } if (!lure.still) b.nudged = false
     } else {
       b.keen += dt * (near ? (a > .035 && a < .8 ? .26 + .5 * min(1, a / .25) : lure.kind === 'popper' && lure.still < 4 ? .24 : .05) : a > .05 ? .05 : 0) * mix(.45, 1, W.act); if (lure.still > 3) b.keen -= dt * .15
       chance = lure.still > .22 && lure.still < (lure.kind === 'popper' ? 2.6 : 1.7) || lure.kind !== 'popper' && lure.v.y < -.05 && abs(lure.v.x) < .15 // in the pause, or while it sinks
     }
-    if (near && b.keen > .5 && chance && R() < dt * (K.swims ? 1.1 : 2.6) * b.keen) { b.told = false; return bite(b, K.swims ? .06 : .14) }
-    if (a > 1.45 && d < hold + .35 && R() < dt * 5) { b.told = false; b.away.copy(b.pos).sub(p); b.mood('give', 1.8); b.wary = R(8, 16); return say('Too fast. The bass turned away.') }
-    if (b.t > b.T || d > SIGHT + .5) { b.told = false; b.wary = R(9, 18); b.move(W); say('It lost interest.') }
+    if (!H && near && b.keen > .5 && chance && R() < dt * (K.swims ? 1.1 : 2.6) * b.keen) { b.told = false; return bite(b, K.swims ? .06 : .14) }
+    if (!H && a > 1.45 && d < hold + .35 && R() < dt * 5) { b.told = false; b.away.copy(b.pos).sub(p); b.mood('give', 1.8); b.wary = R(8, 16); return say('Too fast. The bass turned away.') }
+    if (b.t > b.T || d > SIGHT + .5) { b.told = false; b.wary = R(9, 18); b.move(W); tell('It lost interest.') }
   }
   for (const b of W.bass) { const think = b.think.bind(b); b.think = dt => mind(b, dt, think) }
   // White perch snap at small moving things.
@@ -204,8 +216,8 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
     H.strain = clamp(H.strain + dt * (hard > 0 ? up * hard : -down), 0, 1.1)
     H.slack = H.pull < .03 ? H.slack + dt : max(0, H.slack - dt * 2)
     lure.pos.copy(m); lure.act = 0; lure.still = 0
-    if (H.strain > .45 && !H.warned) { H.warned = H.t; say('Too hard. Move the mouse slowly.') } if (H.strain < .15) H.warned = 0
-    if (H.slack > 1.2 && !H.loose) { H.loose = true; say('The line is loose. Move the mouse up.') } if (!H.slack) H.loose = false
+    if (H.strain > .45 && !H.warned) { H.warned = H.t; say(`Too hard. Move ${by} slowly.`) } if (H.strain < .15) H.warned = 0
+    if (H.slack > 1.2 && !H.loose) { H.loose = true; say(`The line is loose. Move ${by} up.`) } if (!H.slack) H.loose = false
     if (H.air > 0) { H.air -= dt; if (H.air <= 0) { f.pos.y = -.14; f.v = f.L * 2; f.pitch = -.7; H.dir.set(H.dir.x, -.9, H.dir.z).normalize(); H.T = .5; splash(f.pos, 1.7, 34); f.hidden = false } else f.hidden = H.air < .52; return }
     if (!W.iced && m.y > -.10 && run > .35 && f.heading(A).y > .22 && f.v > f.L * 1.7) { H.air = .62; splash(m, 1.5, 26); say('It jumps.'); return }
     if (H.slack > 3 && R() < dt * .8) return lose('The line was loose, and the fish threw the hook.')
@@ -281,8 +293,8 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
   }
   const tally = () => { if (count) count.textContent = `${caught ? `Caught: ${caught}` : 'No fish yet'}${best ? ` · Longest: ${inches(best)}` : ''}` }
   function ui(box) {
-    kinds = picker('Lure', Object.entries(LURES).map(([v, { name }]) => [v, name]), () => lure.kind, choose); count = el('span'); tally(); const mk = kinds.mark, B = [...kinds.querySelectorAll('button')]; kinds.mark = () => { mk(); B.forEach((b, i) => { const jig = Object.keys(LURES)[i] === 'jig'; b.disabled = jig !== !!ice(); b.title = b.disabled ? (jig ? 'For winter with ice' : 'Not through the ice') : '' }) }; kinds.mark(); canvas.style.cursor = 'none'
-    box.append(kinds, ...clock(world, change), count); say('The mouse moves the lure. ' + LURES[lure.kind].next, 12)
+    kinds = picker('Lure', Object.entries(LURES).map(([v, { name }]) => [v, name]), () => lure.kind, v => { choose(v); away() }); count = el('span'); tally(); const mk = kinds.mark, B = [...kinds.querySelectorAll('button')]; kinds.mark = () => { mk(); B.forEach((b, i) => { const jig = Object.keys(LURES)[i] === 'jig'; b.disabled = jig !== !!ice(); b.title = b.disabled ? (jig ? 'For winter with ice' : 'Not through the ice') : '' }) }; kinds.mark(); canvas.style.cursor = 'none'
+    box.append(kinds, ...clock(world, change), count); say(`${by[0].toUpperCase() + by.slice(1)} moves the lure. ${LURES[lure.kind].next}`, 12)
   }
   return {
     ui, lure, aim, choose, get H() { return H }, get held() { return held }, get caught() { return caught }, start: { season: 'summer', hour: 17.6, weather: 'partly' }, barAt: 'top', busy: () => !!(H || held),

@@ -67,6 +67,7 @@ export function makeLife(scene, cam, q, gl) {
   // The pointer works like a hand in the water: a quick move startles, a still hand is ignored.
   const ray = new T.Raycaster(), pt = new T.Vector2(9, 9), last = { x: 0, y: 0, t: 0, v: 0 }
   addEventListener('pointermove', e => { const t = performance.now(), d = hypot(e.clientX - last.x, e.clientY - last.y) / max(8, t - last.t); last.v = last.v * .6 + d * .4; Object.assign(last, { x: e.clientX, y: e.clientY, t }); pt.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2) })
+  addEventListener('pointerdown', e => { if (e.pointerType === 'touch') Object.assign(last, { x: e.clientX, y: e.clientY, t: performance.now(), v: 0 }) }) // a finger that comes down at another place did not move there
   const touch = () => { if (W.noTouch) return; if (last.v < .9 || performance.now() - last.t > 120) { last.v *= .9; return } ray.setFromCamera(pt, cam); const p = V(); for (const f of all()) { if (f.hidden) continue; ray.ray.closestPointToPoint(f.pos, p); const d = p.distanceTo(f.pos), z = p.distanceTo(cam.position); if (d < .10 + f.L * .55 && z < 3.6) f.flee(p, .55) } if (!W.beaver.hidden) { ray.ray.closestPointToPoint(W.beaver.pos, p); if (p.distanceTo(W.beaver.pos) < .3) W.beaver.startle() } }
 
   const calls = {

@@ -32,9 +32,9 @@ export class Post {
     this.copy = pass({ t: { value: this.main.texture }, l: { value: 2 } }, `uniform sampler2D t;uniform float l;void main(){gl_FragColor=vec4(min(textureLod(t,u,l).rgb,vec3(14.)),1.);}`)
     this.final = pass({
       t: { value: this.main.texture }, tD: { value: this.main.depthTexture }, tR: { value: this.ray.texture }, tQ: { value: this.q.texture }, tE: { value: this.e.texture },
-      px: { value: new T.Vector2() }, exposure: { value: 1 }, time: U.uTime, near: { value: 1 }, night: { value: 0 }
+      px: { value: new T.Vector2() }, exposure: { value: 1 }, time: U.uTime, near: { value: 1 }, night: { value: 0 }, grain: { value: 1 }
     }, lin + `
-      uniform sampler2D t,tD,tR,tQ,tE;uniform vec2 px;uniform float exposure,time,near,night;
+      uniform sampler2D t,tD,tR,tQ,tE;uniform vec2 px;uniform float exposure,time,near,night,grain;
       vec3 curve(vec3 x){x*=.72;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
       void main(){
         float d=lin(texture2D(tD,u).r);
@@ -58,15 +58,38 @@ export class Post {
         c=mix(c,c*c*(3.-2.*c),.58);
         c=pow(c,vec3(1./2.2));
         float g=fract(sin(dot(gl_FragCoord.xy+fract(time)*61.,vec2(12.9898,78.233)))*43758.5453);
-        c+=(g-.5)*.020*(1.-.5*min(l,1.));
+        c+=(g-.5)*.020*grain*(1.-.5*min(l,1.));
         gl_FragColor=vec4(c,1.);
       }`)
+    // For a slow graphics chip: makes the full picture from a smaller one and keeps the edges sharp. After "FidelityFX Super Resolution 1.0" (EASU) by AMD, MIT licence.
+    this.grow = pass({ t: { value: null }, time: U.uTime }, `uniform sampler2D t;uniform float time;
+      void tap(inout vec4 s,vec2 o,vec2 dir,vec2 len,float lob,float clp,vec3 c){vec2 v=vec2(dot(o,dir),dot(o,vec2(-dir.y,dir.x)))*len;float d=min(dot(v,v),clp),b=.4*d-1.,a=lob*d-1.,w=(1.5625*b*b-.5625)*a*a;s+=vec4(c*w,w);}
+      void edge(inout vec3 r,float w,float a,float b,float c,float d,float e){
+        float x=d-b,y=e-a,lx=clamp(abs(x)/max(max(abs(d-c),abs(c-b)),1e-5),0.,1.),ly=clamp(abs(y)/max(max(abs(e-c),abs(c-a)),1e-5),0.,1.);r+=vec3(x,y,lx*lx+ly*ly)*w;}
+      void main(){
+        ivec2 S=textureSize(t,0)-1;vec2 p=u*vec2(S+1)-.5,fp=floor(p),q=p-fp;ivec2 z=ivec2(fp);
+        #define R(x,y) texelFetch(t,clamp(z+ivec2(x,y),ivec2(0),S),0).rgb
+        #define L(c) dot(c,vec3(.5,1.,.5))
+        vec3 b=R(0,-1),c=R(1,-1),e=R(-1,0),f=R(0,0),g=R(1,0),h=R(2,0),i=R(-1,1),j=R(0,1),k=R(1,1),l=R(2,1),n=R(0,2),o=R(1,2);
+        float bl=L(b),cl=L(c),el=L(e),fl=L(f),gl=L(g),hl=L(h),il=L(i),jl=L(j),kl=L(k),ll=L(l),nl=L(n),ol=L(o);vec3 r=vec3(0.);
+        edge(r,(1.-q.x)*(1.-q.y),bl,el,fl,gl,jl);edge(r,q.x*(1.-q.y),cl,fl,gl,hl,kl);edge(r,(1.-q.x)*q.y,fl,il,jl,kl,nl);edge(r,q.x*q.y,gl,jl,kl,ll,ol);
+        float m=dot(r.xy,r.xy);vec2 dir=m<3e-5?vec2(1.,0.):r.xy/sqrt(m);float w=r.z*.5;w*=w;
+        float st=1./max(abs(dir.x),abs(dir.y)),lob=.5-.29*w,clp=1./lob;vec2 len=vec2(1.+(st-1.)*w,1.-.5*w);vec4 s=vec4(0.);
+        #define A(c,x,y) tap(s,vec2(x,y)-q,dir,len,lob,clp,c);
+        A(b,0.,-1.)A(c,1.,-1.)A(e,-1.,0.)A(f,0.,0.)A(g,1.,0.)A(h,2.,0.)A(i,-1.,1.)A(j,0.,1.)A(k,1.,1.)A(l,2.,1.)A(n,0.,2.)A(o,1.,2.)
+        vec3 lo=min(min(f,g),min(j,k)),hi=max(max(f,g),max(j,k)),x=clamp(s.rgb/s.w,lo,hi);
+        // a little more contrast at small details
+        x+=(x-(f+g+j+k)*.25)*.35;x+=(fract(sin(dot(gl_FragCoord.xy+fract(time)*61.,vec2(12.9898,78.233)))*43758.5453)-.5)*.014;
+        gl_FragColor=vec4(x,1.);
+      }`)
+    this.small = new T.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.out = null // "out": null is the screen
     this.f = 0
   }
-  size(w, h) {
-    this.w = w; this.h = h; this.main.setSize(w, h)
+  size(w, h, cut = 1) { // "cut": only this part of the picture is seen, counted from the lower edge
+    this.w = w; this.h = h; this.cut = cut; this.main.setSize(w, h)
     const z = (a, b, k) => { for (const t of [a, b]) t.setSize(Math.max(2, Math.ceil(w / k)), Math.max(2, Math.ceil(h / k))) }
     z(this.ray, this.ray2, 3); z(this.q, this.q2, 4); z(this.e, this.e2, 16)
+    for (const t of [this.main, this.ray, this.ray2, this.q, this.q2, this.e, this.e2]) { t.scissorTest = cut < 1; t.scissor.set(0, 0, t.width, Math.ceil(t.height * cut)) }
     this.final.mat.uniforms.px.value.set(1 / w * h / 900, 1 / h * h / 900)
   }
   go(s, target) { this.gl.setRenderTarget(target); this.gl.render(s, quadCam) }
