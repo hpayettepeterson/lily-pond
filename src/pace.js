@@ -25,7 +25,7 @@ export function pace({ gl, draw, size }) {
       const real = acc / frames, goal = P.every * P.iv; acc = frames = 0; late = real > goal * 1.35 ? late + 1 : 0
       if (real < goal * .7) { P.iv = real / P.every; beat() }
       else if (late > 1 && now - at > 2e4) { if (cost(2) > goal * .8) plan(); else { P.iv = real / P.every; beat(); late = 0; at = now } } // a phone that saves power shows fewer pictures by itself: less sharpness would not help
-      else if (!again && now - at > 2e4 && P.scale < P.top * .9) { again = true; plan() } // at the start, a phone has much to do
+      else if (!again && now - at > 2e4 && (P.rate < 60 || P.scale < P.top * .9)) { again = true; plan() } // at the start, a phone has much to do
     }
   }
 }

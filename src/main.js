@@ -34,7 +34,8 @@ const clearView = q.has('clear') && (() => { U.uC.value.setScalar(.02); U.uKd.va
 function resize() {
   const w = innerWidth, h = innerHeight; gl.setPixelRatio(most || scale); gl.setSize(w, h, false)
   cam.aspect = w / h; cam.fov = w < h ? 84 : 70; look = w < h ? .13 : 0; cam.updateProjectionMatrix(); U.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / (h * scale)
-  const a = Math.round(w * scale), b = Math.round(h * scale); post.size(a, b, cut.low); post.out = scale < most * .98 ? post.small : null; if (post.out) post.small.setSize(a, b); fin.grain.value = post.out ? 0 : 1; mirRT.setSize(a >> 1, b >> 1); const [u, v] = cut.mirror || [0, 1]; mirRT.scissorTest = !!cut.mirror; mirRT.scissor.set(0, u * mirRT.height | 0, mirRT.width, Math.ceil((v - u) * mirRT.height)); whole = true
+  const a = Math.round(w * scale), b = Math.round(h * scale); // on a low picture, the soft light reaches a little higher
+  post.size(a, b, cut.low && Math.min(1, cut.low + Math.max(0, 560 - b) / 1600)); post.out = scale < most * .98 ? post.small : null; if (post.out) post.small.setSize(a, b); fin.grain.value = post.out ? 0 : 1; mirRT.setSize(a >> 1, b >> 1); const [u, v] = cut.mirror || [0, 1]; mirRT.scissorTest = !!cut.mirror; mirRT.scissor.set(0, u * mirRT.height | 0, mirRT.width, Math.ceil((v - u) * mirRT.height)); whole = true
 }
 // A new size empties the picture. So the size changes only just before the next picture is drawn, never after it: the screen must not turn black.
 addEventListener('resize', () => { dirty = true }); resize()
