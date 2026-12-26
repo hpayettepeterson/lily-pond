@@ -35,7 +35,7 @@ export function makeRoom() {
   const floats = b => b.o.pos.y > -.10
   function avoid(a, b, way, gap, when, sign) {
     const o = a.o, room = want(a, b); if (gap >= room || o.prey === b.o || o.foe === b.o && o.m === 'charge') return
-    if (o.dir && b.o.v > .5 && gap < .15 && when < .7 && !(o.alarm > 0) && RANK[b.kind] > RANK[a.kind]) o.flee(b.o.pos, .6) // too late for a calm turn
+    if (o.dir && a.kind !== 'eel' && b.o.v > .5 && gap < .15 && when < .7 && !(o.alarm > 0) && RANK[b.kind] > RANK[a.kind]) o.flee(b.o.pos, .6) // too late for a calm turn
     s.copy(way).multiplyScalar(sign); const u = clamp(1 - gap / room, 0, 1.2) * (1 - .5 * when / T)
     if (o.v > .04) { const on = s.dot(a.h); if (on < 0) s.addScaledVector(a.h, -.8 * on); if (s.length() < .3) s.add(m.set(-a.h.z, 0, a.h.x).multiplyScalar(.5)) } // it turns to the side and does not stop; when two meet head on, both turn right
     if (floats(a)) s.y = 0; const l = s.length(); if (l > 1e-4) a.sum.addScaledVector(s, u / l)
@@ -53,7 +53,7 @@ export function makeRoom() {
       for (const b of all) {
         const o = b.o; b.here = !o.hidden && o.m !== 'away' && o.m !== 'out'; b.sum.set(0, 0, 0); if (!b.here) { o.heed.set(0, 0, 0); continue }
         b.h.set(cos(o.yaw) * cos(o.pitch), sin(o.pitch), -sin(o.yaw) * cos(o.pitch)); b.vel.copy(b.h).multiplyScalar(o.v || 0)
-        if (b.kind === 'eel') { for (let i = 0; i < 4; i++) b.ends[i].copy(o.trail[i * 34] || o.pos); b.r = .02 } else { const [back, front, r] = SHAPE[b.kind](o); b.ends[0].copy(o.pos).addScaledVector(b.h, back); b.ends[1].copy(o.pos).addScaledVector(b.h, front); b.r = r }
+        if (b.kind === 'eel') { for (let i = 0; i < 4; i++) b.ends[i].copy(o.trail[i * 38] || o.pos); b.r = .02 } else { const [back, front, r] = SHAPE[b.kind](o); b.ends[0].copy(o.pos).addScaledVector(b.h, back); b.ends[1].copy(o.pos).addScaledVector(b.h, front); b.r = r }
       }
       for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
         const a = all[i], b = all[j]; G[i][j] = 99; if (!a.here || !b.here) continue

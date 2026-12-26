@@ -111,7 +111,7 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
   const lift = e => { if (touch?.id !== e.pointerId) return; touch = null; if (!H && LURES[lure.kind].sink > .1) lure.want.y = floorY(lure.want.x, PZ) + .02 }
   addEventListener('pointermove', point); addEventListener('pointerdown', point); addEventListener('pointerup', lift); addEventListener('pointercancel', lift)
 
-  function choose(k) { if (H || held) return; lure.kind = k; lure.L = LURES[k].L; cast(lure.want.x); for (const b of W.bass) b.wary = min(b.wary || 0, 3); say(LURES[k].hint, 9) }
+  function choose(k) { if (H || held) return H && say('Land this fish first. Then you can change the lure.'); lure.kind = k; lure.L = LURES[k].L; cast(lure.want.x); for (const b of W.bass) b.wary = min(b.wary || 0, 3); say(LURES[k].hint, 9) }
   function cast(x) { if (ice()) x = HX; lure.in = true; lure.pos.set(x, ice() ? -.06 : -.02, PZ); lure.v.set(0, -.4, 0); splash(lure.pos, .35, 5) }
   function splash(p, a = 1, n = 12) { if (ice()) return W.fx.bubbles(V(p.x, min(-.05, p.y), p.z), n * .5 | 0, .03, .003); rippleAt(p.x, p.z, a * 1.5); W.fx.bubbles(V(p.x, min(-.03, p.y), p.z), n, .03 + .05 * a, .004) }
 

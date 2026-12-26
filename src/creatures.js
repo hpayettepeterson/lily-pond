@@ -88,8 +88,10 @@ function makeLoon(W) {
     else if (L.m === 'dive') { go = mix(.3, 1.35, ss(L.t, .1, .9)); freq = 1.8; pit = -.95 * ss(L.t, 0, .35) * (1 - .55 * ss(L.t, .7, 1.1)); L.under = true; if (L.flight) { yawT = L.s > 0 ? 2.5 : .6; turn = 2.6 } if (!L.dove) { L.dove = 1; rippleAt(L.pos.x, L.pos.z, 2.2); W.fx.bubbles(L.pos.clone().setY(-.05), 26, .10, .005) } if (L.t > L.T) { L.dove = 0; L.way = 0; L.flight ? mode('leave', 9) : mode('hunt', R(9, 14)); W.scare(L.pos, 1.5, L) } }
     else if (L.m === 'hunt') { // underwater chase; turns with the bank away from the curve
       freq = 1.8; turn = 2.6
-      if (!L.prey || L.prey.hidden) { const c = [...W.perch.fish].filter(f => !f.hidden && f.pos.distanceTo(L.pos) < 3.2 && abs(f.pos.x) < 2.6); L.prey = c.sort((a, b) => a.pos.distanceTo(L.pos) - b.pos.distanceTo(L.pos))[0] }
-      const to = L.prey && L.t > .8 ? t1.copy(L.prey.pos) : t1.set(-L.s * (.2 + .9 * sin(L.t * .7)), -1.15 - .35 * sin(L.t * .5), -2.0 - .5 * sin(L.t * .9)); to.sub(L.pos); const d = to.length(); yawT = atan2(-to.z, to.x); pit = clamp(Math.asin(to.y / max(d, .01)), -.8, .7); go = 1.35
+      const area = (f, more = 0) => !f.hidden && abs(f.pos.x) < 2.6 + more && f.pos.z < -.8 + more * .5 && f.pos.z > -4.4 - more // it does not follow a fish out of this area
+      if (L.prey && !area(L.prey, .7)) { L.prey = null; L.miss = 0 }
+      if (!L.prey) { const c = [...W.perch.fish].filter(f => area(f) && f.pos.distanceTo(L.pos) < 3.2); L.prey = c.sort((a, b) => a.pos.distanceTo(L.pos) - b.pos.distanceTo(L.pos))[0] }
+      const to = L.prey && L.t > .8 ? t1.copy(L.prey.pos) : t1.set(-L.s * (.2 + .9 * sin(L.t * .7)), -1.15 - .35 * sin(L.t * .5), -2.0 - .5 * sin(L.t * .9)); to.z = min(to.z, -.85); to.sub(L.pos); const d = to.length(); yawT = atan2(-to.z, to.x); pit = clamp(Math.asin(to.y / max(d, .01)), -.8, .7); go = 1.35
       L.reach += ((d < .6 && L.prey ? 1 : 0) - L.reach) * ease(dt, .08)
       if (L.prey && d < .42) { if (!L.miss && R() < .45) { W.eat(L.prey); L.fed = 1 } else L.miss = 1; W.scare(L.pos, .9, L); if (d < .28) { L.prey = null; L.miss = 0 } }
       if (L.t > L.T || L.fed && L.t > 5) { L.fed = 0; L.prey = null; mode('leave', 9) }
@@ -225,7 +227,7 @@ function makeFrog(W) {
 
 /* American eel. Hides by day and hunts along the mud at night. Swims with its whole body. */
 function makeEel(W) {
-  const L = .62, N = 22, m = mat({ bulk: 2, fd: bumpGLSL, f: `float a=abs(vUv.x-.5)*2.;float up=1.-a;alb=mix(vec3(.040,.040,.018),vec3(.42,.36,.15),smoothstep(.52,.80,1.-abs(vUv.x*2.-1.)));alb*=.85+.3*fbm(vW*50.);gl=.75;sil=.07;` })
+  const L = .70, N = 22, m = mat({ bulk: 2, fd: bumpGLSL, f: `float a=abs(vUv.x-.5)*2.;float up=1.-a;alb=mix(vec3(.040,.040,.018),vec3(.42,.36,.15),smoothstep(.52,.80,1.-abs(vUv.x*2.-1.)));alb*=.85+.3*fbm(vW*50.);gl=.75;sil=.07;` })
   const body = new Tube(N, 70, 16, t => .019 * pow(sin(PI * min(1, .075 + t * .95)), .55) * (1 - .45 * t) + .0015, m, t => 1 - .55 * ss(t, .35, 1)), g = new T.Group()
   const finG = new T.PlaneGeometry(1, 1, 60, 1), fin = new T.Mesh(finG, mat({ f: `alb=mix(vec3(.05,.048,.02),vec3(.16,.13,.05),abs(vUv.y-.5)*2.);tr=alb*.8;gl=.3;` })), em = eyeMat('vec3(.40,.32,.12)', 'r-.45'), eyes = [-1, 1].map(s => { const e = eyeball(.0042, em); e.s = s; g.add(e); return e })
   const pf = [-1, 1].map(s => { const f = new T.Mesh(web(4, .024, .6, .1, .05), fin.material); f.s = s; g.add(f); return f })
@@ -238,10 +240,10 @@ function makeEel(W) {
     if (o.m === 'away') { g.visible = false; o.hidden = true; if (o.clock > o.T && W.here.eel && (W.dark > .62 || o.forced)) { const s = R() < .5 ? -1 : 1, z = R(-1.5, -1.9); if (!W.room.free(s * W.edge(z, .4), floorY(s * W.edge(z, .4), z), z, .9)) return; o.forced = false; o.s = s; o.pos.set(s * W.edge(z, .4), 0, z); o.pos.y = floorY(o.pos.x, z) + .05; o.yaw = s > 0 ? PI : 0; o.v = 0; o.trail = []; for (let i = 0; i < 200; i++) o.trail.push(V(o.pos.x + s * i * .006, o.pos.y, z)); o.way = [1.1, .5, -.1, -.7, -1.3].map(x => V(s * x, 0, z + R(-.3, .25))); o.way.push(V(-s * W.edge(z - .4, .9), 0, z - .4)); o.m = 'go'; o.clock = 0; g.visible = true; o.hidden = false } else return }
     const w = o.way[0], y = floorY(o.pos.x, o.pos.z); o.toward(w); o.dir.y = clamp((y + .045 - o.pos.y) * 5, -.4, .4); const pause = sin(o.clock * .55) > .72; o.go = pause ? .06 : .42; o.nose = pause ? -.22 : 0
     if (hypot(w.x - o.pos.x, w.z - o.pos.z) < .14) { o.way.shift(); if (!o.way.length) { o.m = 'away'; o.clock = 0; o.T = R(400, 1200); return } }
-    o.step(dt); const last = o.trail[0]; if (last.distanceTo(o.pos) > .006) { o.trail.unshift(o.pos.clone()); o.trail.length = 200 }
+    o.step(dt); let e = 0; while ((e = o.trail[0].distanceTo(o.pos)) > .006) { const p = o.trail.pop(); o.trail.unshift(p.copy(o.trail[0]).lerp(o.pos, .006 / e)) } // one point each 6 mm, so that the body keeps its length at each speed
     o.ph += dt * 2 * PI * (.35 + 1.7 * o.v / L)
     // The body follows the path of the head, with a wave that grows toward the tail.
-    const P = body.pts, at = d => { let k = d / .006; const i = min(198, k | 0); return t1.copy(o.trail[i]).lerp(o.trail[i + 1], k - i) }
+    const P = body.pts, at = d => { if (d < e) return t1.copy(o.pos).lerp(o.trail[0], d / e); const k = (d - e) / .006, i = min(198, k | 0); return t1.copy(o.trail[i]).lerp(o.trail[i + 1], k - i) }
     for (let i = 0; i < N; i++) { const s = i / (N - 1), d = s * L, a = at(d).clone(), b = at(d + .02); t2.copy(a).sub(b).normalize(); const A = (.006 + .040 * s) * clamp(.35 + 2.2 * o.v / L, .3, 1), z = A * sin(o.ph - s * 2 * PI * 1.35); P[i].set(a.x - t2.z * -z, a.y, a.z + t2.x * -z) }
     body.update()
     const F = finG.attributes.position; for (let i = 0; i <= 60; i++) { const s = i / 60, t = .30 + .70 * s; body.curve.getPoint(t, t1); const h = body.rad(t) * (1 + .75 * ss(s, 0, .15)) + .008 * ss(s, .85, 1) * (1 - ss(s, .97, 1) * .9), h2 = t > .42 ? h : body.rad(t) * .8; F.setXYZ(i, t1.x, t1.y + h, t1.z); F.setXYZ(61 + i, t1.x, t1.y - h2, t1.z) } F.needsUpdate = true; finG.computeVertexNormals()

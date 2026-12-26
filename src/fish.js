@@ -14,7 +14,7 @@ export class Fish {
   toward(p) { this.dir.copy(p).sub(this.pos); const d = this.dir.length(); if (d > 1e-5) this.dir.divideScalar(d); return d }
   flee(from, power = 1) { // C-start away from a threat
     if (this.alarm > .35) return
-    this.alarm = power * R(.7, 1.1); this.away.copy(this.pos).sub(from); this.away.y *= .5; this.away.x += R(-.1, .1); this.away.normalize(); this.burst = R(.10, .22); this.lag = 0
+    this.alarm = power * R(.7, 1.1); this.away.copy(this.pos).sub(from); this.away.y *= .5; this.away.x += R(-.1, .1); if (this.pos.z > -1.1 && this.away.z > 0) { this.away.x = (this.away.x < 0 ? -1 : 1) * max(abs(this.away.x), this.away.z); this.away.z = 0 } this.away.normalize(); this.burst = R(.10, .22); this.lag = 0
   }
   step(dt) {
     this.age += dt; this.t += dt
