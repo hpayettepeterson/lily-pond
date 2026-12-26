@@ -296,18 +296,26 @@ function makeEagle(W, scene) {
   return o
 }
 
-/* Water striders stand on the film. Each foot makes a small dimple that throws a dark spot. */
-function makeStriders(scene) {
-  const n = 7, L = Array.from({ length: n }, () => ({ x: R(-1.4, 1.2), z: R(-1.2, -2.6), a: R(6.28), v: 0, w: R(3), s: R(.8, 1.2) })), g = new T.BufferGeometry(), v = []
+/* Water striders stand on the film. Each foot makes a small dimple that throws a dark spot.
+   They feel the waves of an animal at the surface and dart away from it in short strokes. */
+function makeStriders(scene, W) {
+  const n = 7, L = Array.from({ length: n }, () => ({ x: R(-1.4, 1.2), z: R(-1.2, -2.6), a: R(6.28), v: 0, w: R(3), s: R(.8, 1.2), f: 0 })), g = new T.BufferGeometry(), v = []
   const seg = (x0, z0, x1, z1, w) => { const d = hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / d * w, nz = (x1 - x0) / d * w; v.push(x0 - nx, 0, z0 - nz, x1 - nx, 0, z1 - nz, x1 + nx, 0, z1 + nz, x0 - nx, 0, z0 - nz, x1 + nx, 0, z1 + nz, x0 + nx, 0, z0 + nz) }
   seg(-.006, 0, .006, 0, .0012); for (const s of [-1, 1]) { seg(.001, 0, .010, s * .013, .0003); seg(-.002, 0, -.014, s * .012, .0003); seg(.004, 0, .010, s * .004, .0003); for (const [x, z] of [[.010, .013], [-.014, .012], [.010, .004]]) for (let k = 0; k < 6; k++) { const a = k / 6 * 2 * PI, b = (k + 1) / 6 * 2 * PI, r = .0022; v.push(x, 0, s * z, x + cos(a) * r, 0, s * z + sin(a) * r, x + cos(b) * r, 0, s * z + sin(b) * r) } }
   g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(v.map((_, i) => i % 3 === 1 ? -1 : 0), 3)); g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2))
   const m = new T.InstancedMesh(g, mat({ f: `if(uMir==2.){gl_FragColor=vec4(.8);return;}alb=vec3(.02,.016,.010);gl=.1;` }), n), o = new T.Object3D(); m.frustumCulled = false; m.layers.enable(2); scene.add(m)
-  return { mesh: m, step(dt) { if (!m.visible) return; L.forEach((s, i) => { s.w -= dt; if (s.w < 0) { s.w = R(.5, 3.5); s.v = R(.25, .6); s.a += R(-.9, .9); if (hypot(s.x, s.z + 1.9) > 1.3) s.a = atan2(-(-1.9 - s.z), -s.x); rippleAt(s.x, s.z, .16) } s.v *= exp(-dt * 4.5); s.x += cos(s.a) * s.v * dt; s.z -= sin(s.a) * s.v * dt; o.position.set(s.x, -.0015, s.z); o.rotation.y = s.a; o.scale.setScalar(s.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix) }); m.instanceMatrix.needsUpdate = true } }
+  let way = 0
+  const near = s => { // how near an animal at the surface is, from 0 to 1
+    let u = 0; for (const b of W.room.all) if (b.here && b.o.pos.y > -.22) for (let i = 1; i < b.ends.length; i++) {
+      const p = b.ends[i - 1], x = b.ends[i].x - p.x, z = b.ends[i].z - p.z, k = clamp(((s.x - p.x) * x + (s.z - p.z) * z) / (x * x + z * z + 1e-9), 0, 1), dx = s.x - p.x - x * k, dz = s.z - p.z - z * k, q = 1 - (hypot(dx, dz) - b.r) / (.20 + .4 * (b.o.v || 0)); if (q > u) { u = q; way = atan2(-dz, dx) }
+    }
+    return min(u, 1)
+  }
+  return { mesh: m, L, step(dt) { if (!m.visible) return; L.forEach((s, i) => { s.w -= dt; s.f -= dt; const u = near(s); if (u > 0 && s.f < 0) { s.a = way + R(-.35, .35); s.v = .55 + .7 * u; s.f = R(.10, .22); s.w = R(.5, 1.6); rippleAt(s.x, s.z, .2) } if (s.w < 0) { s.w = R(.5, 3.5); s.v = R(.25, .6); s.a += R(-.9, .9); if (hypot(s.x, s.z + 1.9) > 1.3) s.a = atan2(-(-1.9 - s.z), -s.x); rippleAt(s.x, s.z, .16) } s.v *= exp(-dt * 4.5); s.x += cos(s.a) * s.v * dt; s.z -= sin(s.a) * s.v * dt; o.position.set(s.x, -.0015, s.z); o.rotation.y = s.a; o.scale.setScalar(s.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix) }); m.instanceMatrix.needsUpdate = true } }
 }
 
 export function makeCreatures(scene, W) {
-  const loon = W.loon = makeLoon(W), turtle = W.turtle = makeTurtle(W), frog = W.frog = makeFrog(W), eel = W.eel = makeEel(W), eagle = W.eagle = makeEagle(W, scene), beaver = W.beaver = makeBeaver(W), tad = makeTadpoles(W, scene), str = makeStriders(scene)
+  const loon = W.loon = makeLoon(W), turtle = W.turtle = makeTurtle(W), frog = W.frog = makeFrog(W), eel = W.eel = makeEel(W), eagle = W.eagle = makeEagle(W, scene), beaver = W.beaver = makeBeaver(W), tad = makeTadpoles(W, scene), str = W.striders = makeStriders(scene, W)
   for (const c of [loon, turtle, frog, eel, beaver]) scene.add(c.group)
   return {
     calls: { 'Loon': () => W.here.loon && loon.call(), 'Painted turtle': () => W.here.turtle && turtle.call(), 'Bullfrog': () => W.here.frog && frog.call(), 'Eagle': () => W.here.eagle && eagle.call(true), 'Eel (night)': () => W.here.eel && eel.call(), 'Beaver': () => beaver.call() },
