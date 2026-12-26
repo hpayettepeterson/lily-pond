@@ -26,3 +26,7 @@ export function turn(m, lst, lat, view) {
   const v = (ra, dec) => { const H = lst - ra, sd = sin(dec), cd = cos(dec), sa = sin(lat) * sd + cos(lat) * cd * cos(H), x = sin(H) * cd, y = cos(H) * cd * sin(lat) - sd * cos(lat); return [x * cos(view) - y * sin(view), sa, -(y * cos(view) + x * sin(view))] }
   const a = v(0, 0), b = v(PI / 2, 0), c = v(0, PI / 2); return m.set(a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2])
 }
+
+// The direction from the moon to the sun, as the eye sees it in the sky: x to the right, y up. The bright side of the moon points there.
+const side = new T.Vector3(), high = new T.Vector3()
+export function limb(out, sun, moon) { if (!sun) return out; side.set(-moon.z, 0, moon.x).normalize(); high.crossVectors(side, moon); return out.set(sun.dot(side), sun.dot(high)).normalize() }

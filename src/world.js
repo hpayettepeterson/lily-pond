@@ -135,7 +135,7 @@ export class World {
   }
   light() {
     const { w, env, t } = this, clock = this.past || pondClock(), real = !this.past && this.season === 'now' && this.hour === 'now', ms = real ? Date.now() : atPond(clock.year, env.doy, this.h), S = sky(ms)
-    const { alt, az } = S.sun; this.alt = alt; this.moon = S.moon; this.lst = S.lst; const s = ss(alt, -.035, .42), day = ss(alt, -.17, .2), warm = 1 - ss(alt, .02, .5)
+    const { alt, az } = S.sun; this.alt = alt; this.moon = S.moon; this.lst = S.lst; (this.sunDir ??= new T.Vector3()).set(sin(az - VIEW) * cos(alt), sin(alt), -cos(az - VIEW) * cos(alt)); const s = ss(alt, -.035, .42), day = ss(alt, -.17, .2), warm = 1 - ss(alt, .02, .5)
     // Clouds pass in front of the sun when the sky is partly covered.
     const n = .5 + .30 * sin(t * .071) + .17 * sin(t * .163 + 2) + .08 * sin(t * .39 + 1), veil = clamp(max(ss(w.cloud - n, -.10, .14), ss(w.cloud, .82, 1)), 0, 1), thick = max(veil, w.fog)
     const beam = 1 - .975 * thick, dim = (1 - .26 * w.rain) * (1 - .28 * w.storm) * (1 - .22 * w.snow)

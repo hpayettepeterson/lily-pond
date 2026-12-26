@@ -4,7 +4,7 @@ import { BLOOMS } from '../pond.js'
 import { mat, instanced, join } from '../mat.js'
 import { clamp, mix, ss, ease } from '../actors.js'
 import { paintShore } from './shore.js'
-import { starField, turn, GAL } from './stars.js'
+import { starField, turn, limb, GAL } from './stars.js'
 import { VIEW } from '../world.js'
 import { animals, el, clock } from './bar.js'
 const { sin, cos, tan, PI, max, min, abs, exp } = Math, atan = (y, x = 1) => Math.atan2(y, x)
@@ -13,7 +13,7 @@ const { sin, cos, tan, PI, max, min, abs, exp } = Math, atan = (y, x = 1) => Mat
 const EYE = .075, YAW = -.10
 
 const airGLSL = shore => /* glsl */`
-uniform sampler2D tShore,tBare;uniform float uAlt,uCover,uFog,uMoon,uMilky,uLod;uniform mat3 uStar;
+uniform sampler2D tShore,tBare;uniform float uAlt,uCover,uFog,uMoon,uMilky,uLod;uniform vec2 uLimb;uniform mat3 uStar;
 float day1(){return dot(uSkyCol,vec3(.3,.6,.1))/.87;}
 float cloud(vec2 q){return .50*vn(vec3(q,1.))+.26*vn(vec3(q*2.1+3.,4.))+.14*vn(vec3(q*4.3+7.,9.))+.07*vn(vec3(q*8.9+1.,5.))+.04*vn(vec3(q*18.,3.));}
 vec3 heaven(vec3 d,float fine){
@@ -41,8 +41,8 @@ vec3 heaven(vec3 d,float fine){
     if(uMilky>.01){vec3 g=d*uStar;float b=asin(clamp(dot(g,vec3(-0.86767,-0.19807,0.45598)),-1.,1.)),ce=.5+.5*dot(g,vec3(-0.05488,-0.87344,-0.48383)),k=.34*vn(g*11.)+.26*vn(g*24.+3.)+.20*vn(g*52.+5.)+.20*vn(g*118.),w=mix(.12,.19,ce);
       float m=exp(-b*b/(w*w))*(.25+1.0*ce*ce)*(.38+1.1*k*k),rift=smoothstep(.070,.0,abs(b+.012+.13*(vn(g*6.+2.)-.5)+.07*(vn(g*17.)-.5)))*smoothstep(.30,.62,.5*vn(g*8.+9.)+.5*k)*smoothstep(.25,.7,ce);
       c+=fine*uMilky*open*mix(vec3(.017,.019,.024),vec3(.024,.022,.021),ce*ce)*m*(1.-.70*rift)*smoothstep(.0,.30,e);}
-    vec3 X=normalize(cross(uSunAir,vec3(0.,1.,0.))),Y=cross(X,uSunAir);vec2 m=vec2(dot(d,X),dot(d,Y))/.0076;float rr=length(m);
-    if(mu>0.&&rr<1.3){float z=sqrt(max(0.,1.-rr*rr)),ph=acos(clamp(2.*uMoon-1.,-1.,1.)),l=smoothstep(-.05,.12,m.x*sin(ph)+z*cos(ph));c+=smoothstep(1.02,.95,rr)*vec3(1.,.97,.88)*(l*.95+.02)*(.75+.35*vn(vec3(m*3.,2.)))*open*1.5;}}
+    vec3 X=normalize(cross(uSunAir,vec3(0.,1.,0.))),Y=cross(X,uSunAir);vec2 m=vec2(dot(d,X),dot(d,Y))/.0076,q2=vec2(dot(m,uLimb),dot(m,vec2(-uLimb.y,uLimb.x)));float rr=length(m);
+    if(mu>0.&&rr<1.3){float z=sqrt(max(0.,1.-rr*rr)),ph=acos(clamp(2.*uMoon-1.,-1.,1.)),l=smoothstep(-.05,.12,q2.x*sin(ph)+z*cos(ph));c+=smoothstep(1.02,.95,rr)*vec3(1.,.97,.88)*(l*.97+.0016*(1.-uMoon)*(1.-uMoon))*(.75+.35*vn(vec3(m*3.,2.)))*open*1.5;}}
   return mix(c,uSkyCol*1.18,uFog*.94);
 }
 vec3 view(vec3 d,float fine,float blur){
@@ -94,7 +94,7 @@ function eagle() {
 export function line({ scene, cam, gl, post, life, world, change, canvas }) {
   life.W.close = true // the eye is close to the surface: in cold water some fish must pass near it
   U.uPadLight.value = .45; world.low = [.25, VIEW + .36] // in a chosen season the moon stands low over the trees
-  const W = life.W, s = paintShore(), A = { tShore: { value: s.full }, tBare: { value: s.bare }, uStar: { value: new T.Matrix3() }, uMilky: { value: 0 }, uLod: { value: 1.6 }, uAlt: { value: .5 }, uCover: { value: 0 }, uFog: { value: 0 }, uMoon: { value: .9 }, uSlab: { value: new T.Vector2() } }
+  const W = life.W, s = paintShore(), A = { tShore: { value: s.full }, tBare: { value: s.bare }, uStar: { value: new T.Matrix3() }, uMilky: { value: 0 }, uLod: { value: 1.6 }, uAlt: { value: .5 }, uCover: { value: 0 }, uFog: { value: 0 }, uMoon: { value: .9 }, uLimb: { value: new T.Vector2(1, 0) }, uSlab: { value: new T.Vector2() } }
   const air = new T.PerspectiveCamera(70, 1, .05, 400), mir = new T.PerspectiveCamera(), M = new T.Matrix4(); air.layers.set(3); air.layers.enable(4); mir.layers.set(3)
   const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter }), mr = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 2 })
   const snowTop = 'uniform vec2 uSlab;float snowTop(vec2 p){float w=p.y+.7*sin(p.x*.41),a=.5+.24*sin(w*1.05+p.x*.33)+.14*sin(p.x*1.27-w*.62+2.1)+.09*sin(p.x*2.9+w*1.7+.6)+.035*sin(p.x*6.3-w*4.1);return uSlab.y*(.62+.72*a);}' // drifts: the same height for the cut and for the surface behind it
@@ -220,6 +220,7 @@ export function line({ scene, cam, gl, post, life, world, change, canvas }) {
       air.fov = cam.fov; air.aspect = cam.aspect; air.updateProjectionMatrix(); air.position.set(cam.position.x, eye + (ice ? 0 : .35 * waveHeight(0, -.3, t)), cam.position.z); air.rotation.set(pitch, cam.rotation.y, .0022 * sin(t * .5), 'YXZ'); air.updateMatrixWorld()
       mir.position.set(air.position.x, -air.position.y, air.position.z); mir.rotation.set(-air.rotation.x, air.rotation.y, -air.rotation.z, 'YXZ'); mir.fov = air.fov; mir.aspect = air.aspect; mir.near = .05; mir.far = 400; mir.updateProjectionMatrix(); mir.updateMatrixWorld(); M.multiplyMatrices(mir.projectionMatrix, mir.matrixWorldInverse)
       A.uAlt.value = world.alt ?? .5; A.uCover.value = world.w.cloud; A.uFog.value = world.w.fog; A.uMoon.value = world.season === 'now' ? world.moon?.lit ?? .9 : .95
+      limb(A.uLimb.value, world.sunDir, U.uSunAir.value) // the bright side of the moon points to the sun
       const moonlight = clamp(U.uSunCol.value.y / .135, 0, 1) * U.uNight.value, su = stars.material.uniforms
       Q.uDa.value = .34 * moonlight; turn(A.uStar.value, world.lst || 0, 43.98 * PI / 180, VIEW); A.uMilky.value = (1 - ss(world.alt ?? 0, -.30, -.20)) * (1 - .97 * ss(moonlight, .02, .5)) * (1 - world.w.fog); su.uShow.value = 1.1 * (1 - ss(world.alt ?? 0, -.26, -.08)) * (1 - .62 * ss(moonlight, .02, .6)) * (1 - ss(world.w.cloud, .15, .9)) * (1 - world.w.fog); su.uPx.value = h / 900; stars.visible = su.uShow.value > .002
       const B = max(.0045, U.uSkyCol.value.x * .3 + U.uSkyCol.value.y * .6 + U.uSkyCol.value.z * .1) / U.uPass.value
