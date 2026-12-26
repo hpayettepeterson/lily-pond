@@ -5,6 +5,7 @@ import { fishMaterials } from './fishskin.js'
 import { V, R, clamp, ss, pick, Puffs, floorY, rippleAt } from './actors.js'
 import { Fish, Bass, Father, School, Sunfish, roam } from './fish.js'
 import { makeCreatures } from './creatures.js'
+import { makeRoom } from './room.js'
 const { sin, cos, PI, hypot, max, min, tan, abs } = Math
 
 export class Shoal { // instanced fish of one species
@@ -60,7 +61,10 @@ export function makeLife(scene, cam, q, gl) {
   W.prey = (f, reach, maxL = f.L * .34) => { let best, bd = reach; const h = f.heading(V()); for (const g of [...W.fry.fish, ...W.perch.fish, ...(W.extra || [])]) { if (g.hidden || g.L > maxL) continue; const d = g.pos.distanceTo(f.pos); if (d < bd && t0.copy(g.pos).sub(f.pos).dot(h) > d * .1) { bd = d; best = g } } return best }
   W.eat = g => { g.hidden = true; g.gone = R(60, 140); g.eaten?.() }
   W.scare = (p, r, src) => { W.fry.scare(p, r); if (!src || src.L > .3) W.perch.scare(p, r); if (!src) for (const b of [...bass, W.sunfish]) if (b.pos.distanceTo(p) < r * .75) b.flee(p, .7) }
+  W.room = makeRoom()
   const C = makeCreatures(scene, W, q)
+  for (const b of bass) W.room.add(b, 'bass')
+  W.room.add(W.sunfish, 'sunfish'); for (const k of ['loon', 'beaver', 'turtle', 'frog', 'eel']) W.room.add(W[k], k)
 
   const big = [...bass]
   const all = () => sets.flatMap(s => s[1])
@@ -73,7 +77,7 @@ export function makeLife(scene, cam, q, gl) {
   const calls = {
     'Largemouth bass': () => { const b = bass[0]; b.way = [V(-.7, -1.0, -1.7), V(.5, -1.15, -1.45)]; b.pace = .7; b.spot = b.spot; b.mood('move'); b.way.push(V(b.spot[0], b.spot[1], b.spot[2])) },
     'White perch': () => { const s = W.perch, k = s.at.x < 0 ? -1 : 1; if (hypot(s.at.x, s.at.z) > 3.6) { const e = V(k * W.edge(-3, .5), -1.1, -3); s.fish.forEach(f => f.pos.add(t0.copy(e).sub(s.at))); s.goal.copy(e); s.at.copy(e) } s.way = [V(k * .9, -1.05, -2.3), V(-k * .5, -.95, -1.95), V(-k * W.edge(-3, 1.2), -1.1, -3.2)] },
-    'Pumpkinseed': () => { if (W.here.sunfish) W.sunfish.call() }, 'Father bass': () => { if (W.here.nest) { const f = W.father; f.settle(W); f.rest = -1; f.calm = 0; return } if (!W.here.brood) return; const s = brood, x = s.at.x < 0 ? -1 : 1, e = W.edge(-2, .15); if (abs(s.at.x) > e) { const d = V(x * e, -1.2, -2.1).sub(s.at); s.fish.forEach(f => f.pos.add(d)); s.at.add(d); s.goal.copy(s.at); W.father.pos.add(d) } s.to = V(-.25, -1.15, -1.45); s.next = s.t + 45 }, 'Bass hunts': () => { if (!W.here.hunt) return; const b = bass[0]; b.hunger = 1.3; const p = W.fry.fish.filter(f => !f.hidden).sort((a, c) => a.pos.distanceTo(b.pos) - c.pos.distanceTo(b.pos))[0]; if (p) { b.prey = p; b.mood('stalk', 14) } }, ...C.calls
+    'Pumpkinseed': () => { if (W.here.sunfish) W.sunfish.call() }, 'Father bass': () => { if (W.here.nest) { const f = W.father; if (f.pos.distanceTo(brood.at) > 2.5) f.settle(W); f.rest = -1; f.calm = 0; return } if (!W.here.brood) return; const s = brood, x = s.at.x < 0 ? -1 : 1, e = W.edge(-2, .15); if (abs(s.at.x) > e) { const d = V(x * e, -1.2, -2.1).sub(s.at); s.fish.forEach(f => f.pos.add(d)); s.at.add(d); s.goal.copy(s.at); W.father.pos.add(d) } s.to = V(-.25, -1.15, -1.45); s.next = s.t + 45 }, 'Bass hunts': () => { if (!W.here.hunt) return; const b = bass[0]; b.hunger = 1.3; const p = W.fry.fish.filter(f => !f.hidden).sort((a, c) => a.pos.distanceTo(b.pos) - c.pos.distanceTo(b.pos))[0]; if (p) { b.prey = p; b.mood('stalk', 14) } }, ...C.calls
   }
   // Who is here on this day of the year.
   const who = e => {
@@ -111,7 +115,7 @@ export function makeLife(scene, cam, q, gl) {
       if (q.has('follow')) { const o = { ...W, bass: bass[0], perch: W.perch.fish[0], fry: W.fry.fish[0] }[q.get('follow')], d = +(q.get('d') || .8), a = +(q.get('a') || 1.57) + (q.has('rel') ? o.yaw : 0), e = +(q.get('e') || -.2); c.position.set(o.pos.x + d * cos(a) * cos(e), o.pos.y + d * sin(e), o.pos.z + d * sin(a) * cos(e)); c.lookAt(o.pos); c.updateMatrixWorld(); return }
       const [x, y, z, a, b] = q.get('free').split(',').map(Number); c.position.set(x, y, z); c.rotation.set(b || 0, a || 0, 0, 'YXZ'); c.updateMatrixWorld() },
     step(dt, t) {
-      W.t = t; touch()
+      W.t = t; touch(); W.room.step(dt)
       for (const f of big) { f.think(dt, W); f.step(dt) } W.sunfish.think(dt, W); W.sunfish.step(dt)
       if (W.rain > .25 && !W.iced && R() < W.rain * dt * 45) { const z = -.7 - 2.6 * R(), x = R(-1, 1) * W.edge(z, 0); fx.add(V(x, -.02 - .03 * R(), z), V(0, -.16, 0), R(.0006, .0019), 5, 0) }
       W.perch.step(dt, W); W.fry.step(dt, W)

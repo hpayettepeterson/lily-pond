@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { V, R, clamp, mix, ss, wrap, ease, solid, pick, floorY, rippleAt } from './actors.js'
+import { V, R, clamp, mix, ss, wrap, ease, solid, solidBody, pick, floorY, rippleAt } from './actors.js'
 const { sin, cos, PI, hypot, max, min, exp, abs, sqrt, atan2, asin } = Math
 const o3 = new T.Object3D(), t1 = V(), t2 = V(), t3 = V()
 
@@ -21,10 +21,12 @@ export class Fish {
     let go = this.go, turn = this.turn, tau = this.tau, dir = this.dir
     if (this.alarm > 0) { this.alarm -= dt; dir = this.away; go = max(go, 5.5 * min(2.4, sqrt(.2 / this.L)) * ss(this.alarm, 0, .5) + 1); turn = 14; tau = .05; this.finT = .1 }
     if (this.burst > 0) { this.burst -= dt; go = max(go, 7 * min(2.2, max(1, sqrt(.2 / this.L)))) }
-    solid(this.pos, this.r, this.push, this.top)
+    // It swims aside when another animal comes too near. A bass that strikes sees only its prey.
+    const q = this.heed, k = q && this.m !== 'strike' && this.m !== 'coil' && this.m !== 'hooked' ? q.length() : 0; if (k > .06) go = max(go, min(1.7, .25 + 1.5 * k) * min(1.6, sqrt(.4 / this.L)))
     // Look ahead and steer round obstacles.
-    const h = this.heading(t2); t3.copy(this.pos).addScaledVector(h, this.L * (.5 + this.v / this.L * .35)); const ahead = solid(t3, this.r * 1.3, V(), this.top)
-    const d = t1.copy(dir).addScaledVector(ahead, 9 / max(this.L, .12)).addScaledVector(this.push, 6 / max(this.L, .12)); d.normalize()
+    const h = this.heading(t2); this.L > .12 ? solidBody(this.pos, h, -.38 * this.L, .38 * this.L, this.r, this.push, this.top) : solid(this.pos, this.r, this.push, this.top)
+    t3.copy(this.pos).addScaledVector(h, this.L * (.5 + this.v / this.L * .35)); const ahead = solid(t3, this.r * 1.3, V(), this.top)
+    const d = t1.copy(dir).addScaledVector(ahead, 9 / max(this.L, .12)).addScaledVector(this.push, 6 / max(this.L, .12)); if (k > .06) d.addScaledVector(q, 2.6); d.normalize()
     const yawW = atan2(-d.z, d.x), pitW = clamp(asin(clamp(d.y, -1, 1)), -.95, .8) * min(1, .25 + this.v / this.L) + this.nose
     let e = wrap(yawW - this.yaw); const still = this.v / this.L < .15
     const lim = turn * (still ? .55 : 1); const wT = clamp(e * (turn > 8 ? 12 : 2.6), -lim, lim)
@@ -115,7 +117,7 @@ export class Bass extends Fish {
     }
   }
   move(W) {
-    const free = spots(W).filter(c => c !== this.spot && !W.bass.some(b => b !== this && b.spot === c)); this.spot = pick(free); this.pace = R(.35, .75) * mix(.42, 1, W.act); const e = V(this.spot[0], this.spot[1], this.spot[2]), a = this.pos
+    let free = spots(W).filter(c => c !== this.spot && !W.bass.some(b => b !== this && b.spot === c)); const big = W.room.who(this, ['loon', 'beaver'], 3), far = big && free.filter(c => hypot(c[0] - big.pos.x, c[2] - big.pos.z) > 1.3); if (far?.length) free = far; this.spot = pick(free); this.pace = R(.35, .75) * mix(.42, 1, W.act); const e = V(this.spot[0], this.spot[1], this.spot[2]), a = this.pos
     this.way = []; if (W.act < .4) { if (W.close && R() < .35) this.way.push(V(R(-.7, .7), R(-.75, -.5), R(-1.3, -1))); this.way.push(e); return this.mood('move') } if (R() < .5) this.way.push(V(R(-.9, .9), R(-1.3, -.8), R(-1.2, -1.9))); else if (R() < .4) { const s = R() < .5 ? -1 : 1; this.way.push(V(s * R(2.6, 3.4), R(-1.2, -.7), R(-1.8, -3))) } // leaves the view for a while
     if (a.x * e.x < 0) this.way.push(V((a.x + e.x) / 2, -1.0, -2.0 - .4 * R())); this.way.push(e); this.mood('move')
   }
@@ -126,6 +128,7 @@ export class Bass extends Fish {
 export class Father extends Bass {
   constructor(L, i, brood) { super(L, i); this.brood = brood; this.spot = null; this.pos.copy(brood.at).add(V(.4, -.05, .1)); this.ph = R(6); this.side = 1; this.rest = 6; this.mood('guard') }
   get guards() { return this.family }
+  back(c) { this.mood('guard'); this.calm = R(7, 18); this.ph = atan2((this.pos.z - c.z) / .30, (this.pos.x - c.x) / .38) } // to the near side of the group, not through it
   settle(W) { if (!this.family) return super.settle(W); this.pos.copy(this.brood.at).add(V(.3, .02, .08)); this.v = 0; this.mood('guard') }
   think(dt, W) {
     this.fan = 0; if (!this.family) return super.think(dt, W)
@@ -140,8 +143,8 @@ export class Father extends Bass {
     }
     if (this.m === 'charge') {
       const d = this.toward(this.foe.pos); this.go = 4.2; this.finT = 1; this.gillT = .75; this.jawT = d < this.L ? .35 : 0; this.brood.panic = max(this.brood.panic, .8)
-      if (d < this.L * .75) { const f = this.foe; if (f instanceof Bass) { f.away.copy(f.pos).sub(this.pos); f.mood('give', 2.4) } f.flee?.(this.pos, .8); if (W.perch.fish.includes(f)) W.perch.scare(this.pos, .5); this.mood('guard'); this.calm = R(7, 18) }
-      else if (this.t > this.T || this.pos.distanceTo(c) > 1.15) { this.mood('guard'); this.calm = R(7, 18) }
+      if (d < this.L * .75) { const f = this.foe; if (f instanceof Bass) { f.away.copy(f.pos).sub(this.pos); f.mood('give', 2.4) } f.flee?.(this.pos, .8); if (W.perch.fish.includes(f)) W.perch.scare(this.pos, .5); this.back(c) }
+      else if (this.t > this.T || this.pos.distanceTo(c) > 1.15) this.back(c)
       return
     }
     if (this.rest < -R(6, 30)) this.rest = R(5, 14)
@@ -167,6 +170,7 @@ export class School {
     this.t += dt; this.panic = max(0, this.panic - dt * .35)
     this.brain(dt, W, this)
     const F = this.fish, c = this.mid ??= V(), m = V(); c.set(0, 0, 0); let k = 0; for (const f of F) if (!f.hidden && f.pos.distanceTo(this.goal) < 2.2) { c.add(f.pos); k++ } if (!k) { c.copy(this.goal); k = 1 } c.divideScalar(k); this.at.copy(c)
+    const near = W.room.around(this.at, this.spread * 2.2 + 1)
     F.forEach((f, i) => {
       if (f.hidden) { if (f.out) return; if ((f.gone -= dt) < 0) { const z = clamp(this.goal.z, -3.2, -1.8), k = (this.goal.x < 0 ? -1 : 1) * W.edge(z, .35); f.hidden = false; f.pos.set(k, this.goal.y, z); f.v = 0; f.busy = 0; f.yaw = k > 0 ? PI : 0 } return }
       const s = V(), al = V(); let nn = 0; const reach = f.L * 3.2
@@ -176,6 +180,7 @@ export class School {
       f.act?.(dt, W, this); if (f.busy > 0) { f.busy -= dt; f.step(dt); return }
       f.dir.copy(m).multiplyScalar(this.hold * min(1.2, dist / this.spread * .8)).addScaledVector(s, 2.2); if (nn) f.dir.addScaledVector(al, this.align * .9 / nn); f.dir.y *= .30; f.heading(t1); f.dir.addScaledVector(t1, .55); f.dir.normalize()
       f.go = this.speed * (1 + this.panic * 1.6) * clamp(.55 + dist / this.spread * .5, .5, 1.7) * (.88 + .24 * f.seed); f.finT = this.panic > .3 ? .15 : .45 + .3 * sin(f.age * .3 + f.seed * 9); f.jawT = 0; f.nose = 0
+      if (near.length) { const h = W.room.part(f, near, dt); if (h > .04) { f.go *= 1 + h; f.snap = 0; if (h > .5) { f.finT = .15; this.panic = max(this.panic, .35 * h) } } }
       if (R() < dt * this.feed * W.act) f.snap = .01
       if (f.snap) { f.snap += dt; f.dir.y += f.up ??= R(-.5, .9); f.go *= 1.35; f.jawT = f.snap > .30 && f.snap < .40 ? .8 : 0; f.gillT = f.snap > .38 && f.snap < .5 ? .7 : 0; if (f.snap > .6) { f.snap = 0; f.up = undefined } }
       f.step(dt)

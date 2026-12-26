@@ -21,6 +21,12 @@ export function solid(p, r, out, top = .05) {
   return out
 }
 
+// The same for a long body: head and tail stay out of solid things too. "back" and "front" are measured along the heading h.
+const e1 = V(), e2 = V()
+export function solidBody(p, h, back, front, r, out, top) {
+  solid(p, r, out, top); for (const k of [front, back]) if (solid(e1.copy(p).addScaledVector(h, k), r * .7, e2, -9).lengthSq() > out.lengthSq()) out.copy(e2); return out
+}
+
 // A soft tube along moving points: necks, legs, eels.
 export class Tube extends T.Mesh {
   constructor(n, seg, ring, rad, material, flat = 1) {

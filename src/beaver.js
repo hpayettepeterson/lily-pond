@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { mat, bumpGLSL, onLayers, attr, join } from './mat.js'
-import { V, R, clamp, mix, ss, wrap, ease, solid, Tube, floorY, rippleAt } from './actors.js'
+import { V, R, clamp, mix, ss, wrap, ease, solid, solidBody, Tube, floorY, rippleAt } from './actors.js'
 import { loft, web, webF, eyeMat, eyeball, place, dirOf } from './creatures.js'
-const { sin, cos, PI, max, min, abs, atan2, asin } = Math
+const { sin, cos, PI, max, min, abs, atan2, asin, hypot } = Math
 const t1 = V(), t2 = V(), t3 = V()
 
 /* North American beaver, about 82 cm from nose to rump and a 30 cm tail. Swims under water at about
@@ -126,13 +126,16 @@ export function makeBeaver(W) {
   const choose = () => { let r = Math.random(); for (const [k, p] of Object.entries(season())) if ((r -= p) < 0) return k; return 'cross' }
   const next = () => { const a = o.plan.shift(); o.t = 0; if (!a) { o.m = 'leave'; return } o.m = a[0]; if (a[1]?.isVector3) o.to = a[1]; else o.T = a[1] }
   const begin = kind => {
-    const s = o.s = kind === 'dig' && W.here.nest || Math.random() < .5 ? 1 : -1, plan = routes[kind](s), z = plan[0][1].z - .12, up = plan[0][0] === 'float'
+    const L = W.loon, s = o.due ? o.s : kind === 'dig' && W.here.nest ? 1 : L.hidden ? Math.random() < .5 ? 1 : -1 : L.pos.x > 0 ? -1 : 1, plan = routes[kind](s), z = plan[0][1].z - .12, up = plan[0][0] === 'float'
+    o.s = s; if (!L.hidden && (L.m !== 'leave' || cos(L.yaw) * s > -.2 || hypot(L.pos.x - s * W.edge(z, .55), L.pos.z - z) < 2.6)) { L.makeWay(s * 9); return false } // it does not come while a loon is here
     o.kind = kind; o.plan = plan; o.pos.set(s * W.edge(z, .55), up ? -.075 : plan[0][1].y - .05, z); o.yaw = s > 0 ? PI : 0; o.pitch = o.roll = o.w = o.pv = 0; o.v = .5; o.air = up ? 1 : .45; o.top = up ? 1 : 0; o.fast = 0; o.hidden = false; g.visible = true
-    branch.visible = kind === 'carry'; branch.scale.z = s > 0 ? -1 : 1; leaves.visible = W.leafy; leafU.uLeaf.value.set(...(W.autumn ? [.20, .125, .020] : [.050, .092, .018])); root.visible = false; next()
+    branch.visible = kind === 'carry'; branch.scale.z = s > 0 ? -1 : 1; leaves.visible = W.leafy; leafU.uLeaf.value.set(...(W.autumn ? [.20, .125, .020] : [.050, .092, .018])); root.visible = false; next(); return true
   }
-  const away = () => { o.m = 'away'; o.hidden = true; g.visible = false; o.pos.set(9, -1, -3) }
+  const away = () => { o.due = null; o.m = 'away'; o.hidden = true; g.visible = false; o.pos.set(9, -1, -3) }
   o.away = away
-  o.call = kind => { if (o.m !== 'away') return; const k = Object.keys(season()); begin(kind || k[o.n++ % k.length]) }
+  o.call = kind => { if (o.m !== 'away' || o.due) return; const k = Object.keys(season()); kind ||= k[o.n++ % k.length]; if (!begin(kind)) o.due = kind }
+  // A loon is called: the beaver ends what it does and swims away.
+  o.makeWay = () => { o.due = null; if (o.m === 'float') { o.plan = [['dive']]; next() } else if (o.m === 'swim' || o.m === 'dig') { o.plan = []; next() } else if (o.m === 'dive' || o.m === 'slap') o.plan = [] }
   // A sudden move of the pointer: it slaps the water with its tail and dives, or it hurries away.
   o.startle = () => { if (o.m === 'float') { o.plan = [['swim', V(-o.s * .45, -1.1, -1.8)]]; o.m = 'slap'; o.t = 0; o.fast = 1 } else if (!['away', 'slap', 'dive', 'leave'].includes(o.m)) { o.fast = 1; o.plan = []; next() } }
 
@@ -146,7 +149,7 @@ export function makeBeaver(W) {
 
   o.step = dt => {
     // One visit in about three hours at night and at dusk, one in about ten hours by day. No memory: a reload changes nothing.
-    if (o.m === 'away') { if (Math.random() < dt / 3600 * mix(1 / 10, 1 / 3, ss(W.dark, .3, .7)) * (W.iced ? .5 : 1)) begin(choose()); return }
+    if (o.m === 'away') { if (o.due) { if (!begin(o.due)) return; o.due = null } else if (!(W.loon.hidden && Math.random() < dt / 3600 * mix(1 / 10, 1 / 3, ss(W.dark, .3, .7)) * (W.iced ? .5 : 1) && begin(choose()))) return }
     o.t += dt; let tgt = null, go = .64, pit = null, freq = 1.05, hp = 0, hy = 0, tp = 0, dig = 0, top = 0, turn = .95, tau = .35
     if (o.fast) { go = 1.25; freq = 2.1; turn = 1.8 }
     if (o.m === 'float') { top = 1; go = o.fast ? .9 : .46; freq = 1.25; tgt = o.to; pit = .02; hp = .26; tp = .04; if ((o.pos.x - o.to.x) * o.s < 0) next() }
@@ -158,11 +161,12 @@ export function makeBeaver(W) {
     else { tgt = t3.set(-o.s * W.edge(-2.3, 1.6), o.kind === 'dig' ? -.8 : -1.0, -2.3).clone(); if (abs(o.pos.x) > W.edge(o.pos.z, .95) || o.t > 25) return away() }
 
     let yawT = o.yaw, pT = pit ?? 0; if (tgt) { t1.copy(tgt).sub(o.pos); yawT = atan2(-t1.z, t1.x); if (pit === null) pT = clamp(asin(clamp(t1.y / max(.05, t1.length()), -1, 1)), -.7, .6) }
+    if (!dig) { const [y, p] = W.room.steer(o, yawT, pT, 1.5, top || o.m === 'dive' ? 0 : .75); yawT = y; if (pit === null) pT = clamp(p, -.7, .6) }
     const wT = clamp(wrap(yawT - o.yaw) * 1.7, -turn, turn); o.w += (wT - o.w) * ease(dt, .35); o.yaw += o.w * dt; o.pv += ((pT - o.pitch) * 3 - o.pv) * ease(dt, .18); o.pitch += o.pv * dt; o.roll += (clamp(-o.w * .30, -.45, .45) * (1 - top) - o.roll) * ease(dt, .4)
     // A push with the feet, then a glide
     const alt = top || o.fast ? 1 : 0; o.alt = mix(o.alt ?? alt, alt, ease(dt, .3)); o.stroke += freq * dt; const ph = o.stroke % 1, push = ph < .36 ? sin(ph / .36 * PI) : 0
     o.v += (go * (o.alt > .5 ? 1 : .72 + 1.15 * push) - o.v) * ease(dt, .24); dirOf(o.yaw, o.pitch, t2); o.pos.addScaledVector(t2, o.v * dt)
-    o.top += (top - o.top) * ease(dt, .2); if (top) o.pos.y += (-.075 + .005 * sin(o.t * 2.1) - o.pos.y) * ease(dt, .3); else { solid(o.pos, dig ? .08 : .15, t3, o.m === 'dive' ? -.12 : .02); o.pos.addScaledVector(t3, min(1, dt * 5)) }
+    o.top += (top - o.top) * ease(dt, .2); if (top) o.pos.y += (-.075 + .005 * sin(o.t * 2.1) - o.pos.y) * ease(dt, .3); else { dig ? solid(o.pos, .08, t3, .02) : solidBody(o.pos, t2, -.62, .30, .15, t3, o.m === 'dive' ? -.12 : .02); o.pos.addScaledVector(t3, min(1, dt * 5)) }
 
     // The body bends into the turn; the tail steers and moves a little with each push.
     const E = (k, v, t) => o[k] += (v - o[k]) * ease(dt, t); E('hp', hp + clamp(o.pv * .25, -.3, .3), .25); E('hy', hy + clamp(o.w * .35, -.4, .4) + (dig ? 0 : .07 * sin(o.t * 1.1 + o.s)), .3); E('tp', tp + clamp(o.pv * .5, -.4, .4) , min(tau, .12)); E('wag', top || dig ? .03 : .17 * min(1, o.v / .6), .5); E('tw', clamp(-o.w * .55, -.6, .6), .25); E('arch', (top ? .06 : .13) + (1 - o.alt) * .13 * push + dig * .26, .15); E('dig', dig, .4)
@@ -188,8 +192,6 @@ export function makeBeaver(W) {
     // Air leaves the fur in fine bubbles, most of them right after a dive.
     if (top) o.air = 1; else { o.air = max(.05, o.air - dt * .055); if (R() < dt * (2 + 34 * o.air * o.air)) { set(t1, R(-.42, .30), R(.05, .10), R(-.09, .09)); W.fx.add(t1, V(t2.x * .15, .1, t2.z * .15), R(.0009, .0030), 9, 0) } if (o.t % 5.5 < dt && o.m !== 'dig') W.fx.bubbles(set(t1, .43, 0, 0), 5, .012, .003) }
     uni.uAir.value = o.air; uni.uPh.value.x = (uni.uPh.value.x + dt * (4 + 9 * o.v)) % (2 * PI); uni.uPh.value.y = .0010 + .0022 * o.kick; if (top && R() < dt * 2.2) rippleAt(o.pos.x + t2.x * R(-.4, .35), o.pos.z, .9)
-    // Fish give it room.
-    if ((o.scareT -= dt) < 0) { o.scareT = .35; set(t1, .30, 0, 0); if (!dig || o.t < 1) { W.fry.scare(t1, .42); W.perch.scare(t1, .5) } for (const b of W.bass) if (b.pos.distanceTo(t1) < .5 && !(b.shy > W.t)) { b.shy = W.t + 4; b.flee(t1, .4) } }
   }
   const q1 = new T.Quaternion(), eu = new T.Euler()
   return o
