@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1a1206">
 <title>Lily Pond</title><link rel="icon" href="data:,">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#1a1206}
-canvas{display:block;width:100vw;height:100vh;transition:opacity .45s}
+canvas{display:block;position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;transition:opacity .45s}
 .old{position:fixed;inset:0;pointer-events:none;transition:opacity .8s}
 #ui{position:fixed;left:0;right:0;bottom:0;padding:14px 18px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;color:#f3ead8;font:13px/1.3 system-ui,sans-serif;background:rgba(18,12,5,.62);transition:opacity .5s}
 #ui .row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;width:100%}
@@ -14,12 +14,14 @@ canvas{display:block;width:100vw;height:100vh;transition:opacity .45s}
 #ui a{color:inherit;opacity:.6;font-size:12px}
 #ui .views{display:flex;flex-wrap:wrap;gap:6px;width:100%}
 #ui .views a{opacity:1;font-size:15px;font-weight:600;text-decoration:none;background:rgba(255,240,210,.12);border-radius:4px;padding:6px 12px}
-#ui .views a:hover,#ui .views a:focus-visible{background:rgba(255,240,210,.28)}
+@media (hover:hover){#ui .views a:hover{background:rgba(255,240,210,.28)}}
+#ui .views a:focus-visible{background:rgba(255,240,210,.28)}
 #ui .views a[aria-current]{background:#f3ead8;color:#1c1305}
 #ui:empty{display:none}
 #ui.off{opacity:0;pointer-events:none}
 #ui button{font:inherit;color:inherit;background:rgba(255,240,210,.12);border:0;border-radius:4px;padding:6px 10px;cursor:pointer}
-#ui button:hover,#ui button:focus-visible{background:rgba(255,240,210,.28)}
+@media (hover:hover){#ui button:hover{background:rgba(255,240,210,.28)}}
+#ui button:focus-visible{background:rgba(255,240,210,.28)}
 #ui label{display:flex;gap:8px;align-items:center;margin-right:10px}
 #ui input{width:190px;accent-color:#d9a648}
 #ui output{min-width:4.6em;font-variant-numeric:tabular-nums}
@@ -27,6 +29,7 @@ canvas{display:block;width:100vw;height:100vh;transition:opacity .45s}
 #ui.top{top:0;bottom:auto}
 #ui .set{display:flex;gap:6px;align-items:center;margin-right:10px}
 #ui .set span{margin-right:2px}
+#ui .calls{display:contents}
 #ui button[aria-pressed=true]{background:#d9a648;color:#1c1305}
 #words{position:fixed;left:0;right:0;bottom:26px;margin:0;text-align:center;color:#f6efe0;font:17px/1.4 system-ui,sans-serif;text-shadow:0 1px 6px rgba(0,0,0,.75);opacity:0;transition:opacity .5s;pointer-events:none}
 #words.on{opacity:1}
@@ -34,6 +37,37 @@ canvas{display:block;width:100vw;height:100vh;transition:opacity .45s}
 #catch.on{opacity:1}
 #catch b{display:block;font-size:34px;font-weight:600}
 #catch span{display:block}
-</style></head><body><canvas></canvas><div id="ui"></div>
-<script>addEventListener('error',()=>{if(window.pond)return;const p=document.createElement('p');p.textContent='This browser cannot show the 3D scene. Please open the page in a current version of Chrome, Edge, Firefox or Safari.';p.style.cssText='position:fixed;inset:40% 10% auto;margin:0;text-align:center;color:#f3ead8;font:18px/1.5 system-ui,sans-serif';document.body.append(p)},true)</script>
-<script src="pond.js?v=faa38b5f"></script></body></html>
+#show{display:none}
+.phone #show{display:block;position:fixed;z-index:4;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));min-height:44px;padding:0 16px;border:0;border-radius:8px;background:rgba(18,12,5,.74);color:#f6efe0;font:600 15px/1 system-ui,sans-serif;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer;transition:opacity .6s}
+.phone #show.rest{opacity:.6}
+.phone #ui{z-index:3;top:auto;bottom:0;box-sizing:border-box;max-height:66vh;max-height:66dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;gap:8px;padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));font-size:15px;background:rgba(18,12,5,.8);transition:opacity .25s,transform .25s,visibility .25s;-webkit-tap-highlight-color:transparent}
+.phone #ui.shut{opacity:0;transform:translateY(20px);visibility:hidden}
+.phone #ui .row{display:contents}
+.phone #ui button,.phone #ui .views a{min-height:42px;box-sizing:border-box;border-radius:8px;font-size:15px;touch-action:manipulation}
+.phone #ui button{padding:0 12px;white-space:nowrap}
+.phone #ui .views{flex:1 1 340px;width:auto}
+.phone #ui .views a{flex:1 1 auto;display:flex;align-items:center;justify-content:center;padding:0 9px;font-size:14px;white-space:nowrap}
+.phone #ui #status{flex:1 1 150px;width:auto;order:1;font-size:14px}
+.phone #ui .now{order:2}
+.phone #ui label,.phone #ui .calls,.phone #ui .picks,.phone #ui a.credit{order:3}
+.phone #ui label{flex:1 1 150px;margin:0;gap:8px}
+.phone #ui label.pick{font-size:0;gap:0}
+.phone #ui label.time{flex:2 1 300px}
+.phone #ui select,.phone #ui input{min-height:42px;box-sizing:border-box;border-radius:8px;font-size:16px;min-width:0;max-width:100%}
+.phone #ui select{flex:1 1 auto;width:0;padding:0 26px 0 10px;text-overflow:ellipsis;-webkit-appearance:none;appearance:none;background:#3b2f1d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23f3ead8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E") no-repeat right 9px center}
+.phone #ui input[type=range]{flex:1 1 auto;width:0;margin:0;touch-action:none}
+.phone #ui .calls{display:flex;flex:1 1 100%;gap:6px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y;margin:0 -12px;padding:0 12px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent)}
+.phone #ui .calls button{flex:none;white-space:nowrap}
+.phone #ui .calls button:disabled,.phone #ui .key{display:none}
+.phone #ui .calls::-webkit-scrollbar{display:none}
+.phone #ui .picks{flex:1 1 100%;margin:0}
+.phone #ui .picks span{display:none}
+.phone #ui .picks button{flex:1 1 auto;padding:0 6px;font-size:14px;white-space:nowrap}
+.phone #ui:not(.shut)~#words{opacity:0}
+@media (min-width:700px){.phone #ui .views{flex-basis:500px}.phone #ui #status{flex:0 1 auto}.phone #ui .now{order:3}.phone #ui .calls{flex:1 1 60%;margin:0;padding:0 24px 0 0;width:0}}
+.phone #words{bottom:max(20px,env(safe-area-inset-bottom));padding:0 18px;font-size:16px}
+#wait{position:fixed;inset:46% 10% auto;margin:0;text-align:center;color:#f3ead8;font:17px/1.5 system-ui,sans-serif;opacity:0;animation:wait .5s 1.2s forwards}
+@keyframes wait{to{opacity:.85}}
+</style></head><body><canvas></canvas><p id="wait">The pond is loading.</p><div id="ui"></div>
+<script>addEventListener('error',()=>{if(window.pond)return;document.getElementById('wait')?.remove();const p=document.createElement('p');p.textContent='This browser cannot show the 3D scene. Please open the page in a current version of Chrome, Edge, Firefox or Safari.';p.style.cssText='position:fixed;inset:40% 10% auto;margin:0;text-align:center;color:#f3ead8;font:18px/1.5 system-ui,sans-serif';document.body.append(p)},true)</script>
+<script src="pond.js?v=f47b7704"></script></body></html>
