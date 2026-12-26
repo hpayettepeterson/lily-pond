@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { U, glsl } from './water.js'
+import { U, glsl, Paint } from './water.js'
 
 const quadCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), tri = new T.BufferGeometry()
 tri.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
@@ -29,7 +29,7 @@ export class Post {
       }`)
     this.blur = pass({ t: { value: null }, s: { value: new T.Vector2() }, k: { value: 0 } }, `uniform sampler2D t;uniform vec2 s;uniform float k;
       void main(){vec4 c=vec4(0.);float w=0.,d0=texture2D(t,u).a;for(int i=-5;i<=5;i++){float f=float(i);vec4 x=texture2D(t,u+s*f);float g=exp(-f*f*.09)*mix(1.,exp(-abs(x.a-d0)*1.6),k);c+=x*g;w+=g;}gl_FragColor=vec4(c.rgb/w,k>.5?d0:1.);}`)
-    this.copy = pass({ t: { value: this.main.texture }, l: { value: 2 } }, `uniform sampler2D t;uniform float l;void main(){gl_FragColor=vec4(min(textureLod(t,u,l).rgb,vec3(14.)),1.);}`)
+    this.copy = pass({ t: { value: this.main.texture }, l: { value: 2 } }, `uniform sampler2D t;uniform float l;void main(){gl_FragColor=vec4(clamp(textureLod(t,u,l).rgb,0.,14.),1.);}`)
     this.final = pass({
       t: { value: this.main.texture }, tD: { value: this.main.depthTexture }, tR: { value: this.ray.texture }, tQ: { value: this.q.texture }, tE: { value: this.e.texture },
       px: { value: new T.Vector2() }, exposure: { value: 1 }, time: U.uTime, near: { value: 1 }, night: { value: 0 }, grain: { value: 1 }
@@ -42,7 +42,7 @@ export class Post {
         float soft=smoothstep(2.0,6.,d)*2.6+smoothstep(.62,.22,d)*7.*near;
         vec3 c=vec3(0.);float w=0.;
         for(int i=0;i<9;i++){float a=float(i)*2.39996,r=sqrt(float(i)/9.)*soft;vec2 o=vec2(cos(a),sin(a))*r*px;
-          float dd=lin(texture2D(tD,u+o).r);float k=i==0?1.:smoothstep(-.35,.0,dd-d+.12);c+=textureLod(t,u+o,min(soft*.28,2.)).rgb*k;w+=k;}
+          float dd=lin(texture2D(tD,u+o).r);float k=i==0?1.:smoothstep(-.35,.0,dd-d+.12);c+=clamp(textureLod(t,u+o,min(soft*.28,2.)).rgb,0.,90.)*k;w+=k;}
         c/=w;
         vec3 q=texture2D(tQ,u).rgb,e=texture2D(tE,u).rgb;
         c=mix(c,q,.10+.45*smoothstep(3.2,8.,d));c=mix(c,e,.085);
@@ -115,8 +115,8 @@ export function makeMotes(n = 6500) {
   const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3])
   let s = 3; const r = () => (s = s * 16807 % 2147483647) / 2147483647
   g.setAttribute('sd', new T.InstancedBufferAttribute(Float32Array.from({ length: n * 4 }, r), 4)); g.instanceCount = n
-  const m = new T.Mesh(g, new T.ShaderMaterial({
-    uniforms: U, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
+  const m = new T.Mesh(g, new Paint({
+    top: 12, uniforms: U, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
     vertexShader: glsl + `attribute vec4 sd;varying vec2 q;varying vec4 c;
       void main(){
         q=position.xy;

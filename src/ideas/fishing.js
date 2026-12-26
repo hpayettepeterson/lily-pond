@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { U, glsl } from '../water.js'
+import { U, glsl, Paint } from '../water.js'
 import { mat, join, onLayers } from '../mat.js'
 import { V, R, clamp, mix, ss, wrap, ease, solid, Tube, rippleAt, floorY } from '../actors.js'
 import { el, picker, clock, words } from './bar.js'
@@ -65,14 +65,14 @@ function makeLures(scene) {
 function makeHole(scene) {
   const g = new T.Group(), uni = { ...U, uT: { value: .3 } }, vs = glsl + 'varying vec3 vW,vL,vN;void main(){vL=position;vN=mat3(modelMatrix)*normal;vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}', open = 'vec3 up=uSkyCol/max(uPass,.04);'
   // Seen from the side, an eye below looks at the lit wall of the hole; only from straight below it sees the sky.
-  const disk = new T.Mesh(new T.CircleGeometry(HR, 48).rotateX(PI / 2), new T.ShaderMaterial({ uniforms: uni, side: T.DoubleSide, transparent: true, vertexShader: vs, fragmentShader: glsl + `varying vec3 vW,vL,vN;uniform float uT;
+  const disk = new T.Mesh(new T.CircleGeometry(HR, 48).rotateX(PI / 2), new Paint({ uniforms: uni, side: T.DoubleSide, transparent: true, vertexShader: vs, fragmentShader: glsl + `varying vec3 vW,vL,vN;uniform float uT;
     void main(){if(uMir>.5)discard;${open}float a=atan(vL.z,vL.x),r=length(vL.xz)/${HR},lim=.965+.010*sin(a*3.+1.)+.005*sin(a*8.);if(r>lim+.02)discard;
       vec3 d=normalize(vW-cameraPosition);vec2 p=vL.xz,h=d.xz;float A=dot(h,h),B=dot(p,h),C=dot(p,p)-${HR}*${HR},k=(-B+sqrt(max(0.,B*B-A*C)))/max(A,1e-4),y=k*d.y,top=uT*.92;vec3 c;vec3 sun=uSunCol*max(uSunAir.y,0.)*.5;
       if(y>top){vec2 q=(p+h*(top/d.y))*9.;c=up*vec3(.95,1.,1.04)*(1.25+.25*sin(q.x*2.+uTime*1.7)*sin(q.y*2.3-uTime*1.3))+sun*.6;}
       else{float v=y/top;vec2 w=p+h*k;float an=atan(w.y,w.x);c=(up*.62+sun*.7)*mix(vec3(.16,.30,.28),vec3(.74,.90,.94),pow(v,.9))*(.88+.10*sin(y*330.+an)+.14*(vn(vec3(an*4.,y*26.,3.))-.5));c*=mix(.72,1.,smoothstep(.0,.10,v));}
       c*=1.-.35*smoothstep(lim-.09,lim,r);gl_FragColor=vec4(fog(c,vW),smoothstep(lim+.02,lim-.01,r));}` }))
   disk.position.set(HX, -.006, PZ)
-  const cone = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 40, 24, true).translate(0, -.5, 0), new T.ShaderMaterial({ uniforms: uni, side: T.DoubleSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+  const cone = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 40, 24, true).translate(0, -.5, 0), new Paint({ uniforms: uni, side: T.DoubleSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     vertexShader: glsl + `varying vec3 vW,vN;varying float vD;void main(){float d=-position.y,D=d*1.7;vD=d;vec3 ax=normalize(mix(vec3(0.,1.,0.),uSun,.55*smoothstep(.02,.4,dot(uSunCol,vec3(.33))/max(dot(uSkyCol,vec3(.33))*4.,1e-3))));float r=${HR}*(.93+.95*d);vec3 P=vec3(${HX},-.012,${PZ})-ax*D+vec3(position.x*r,0.,position.z*r);vW=P;vN=vec3(position.x,0.,position.z);gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
     fragmentShader: glsl + `varying vec3 vW,vN;varying float vD;void main(){if(uMir>.5)discard;${open}vec3 V=normalize(cameraPosition-vW);vec2 v=normalize(V.xz),n=normalize(vN.xz);float f=abs(dot(v,n));vec3 c=(up+uSunCol*.55*max(uSunAir.y,0.))*exp(-uKd*vD*1.7*1.35)*vec3(.040,.034,.022)*pow(f,2.2)*(1.-smoothstep(.55,1.,vD))*(.85+.3*vn(vec3(vW.xz*7.,vW.y*2.-uTime*.05)));gl_FragColor=vec4(c*exp(-uC*length(cameraPosition-vW)*.6),1.);}` }))
   g.add(disk, cone); onLayers(g, 0); g.visible = false; g.uT = uni.uT; scene.add(g); return g

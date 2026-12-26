@@ -1,10 +1,10 @@
 import * as T from 'three'
-import { U, glsl, waveGLSL } from './water.js'
+import { U, glsl, waveGLSL, Paint } from './water.js'
 
 // The surface from below: a bright window straight up and a mirror at flat angles.
 export function makeSurface(mirrorTex, mirrorMat) {
   const g = new T.PlaneGeometry(44, 40, 1, 1); g.rotateX(Math.PI / 2); g.translate(0, 0, -12)
-  const m = new T.Mesh(g, new T.ShaderMaterial({
+  const m = new T.Mesh(g, new Paint({
     uniforms: { ...U, tMir: { value: mirrorTex }, uMirM: { value: mirrorMat } }, side: T.DoubleSide,
     vertexShader: `varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
     fragmentShader: glsl + waveGLSL + `
@@ -114,7 +114,7 @@ export function makeSurface(mirrorTex, mirrorMat) {
 
 // Open water behind everything.
 export function makeBackdrop() {
-  const m = new T.Mesh(new T.BoxGeometry(60, 60, 60), new T.ShaderMaterial({
+  const m = new T.Mesh(new T.BoxGeometry(60, 60, 60), new Paint({
     uniforms: U, side: T.BackSide, depthWrite: false,
     vertexShader: `varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
     fragmentShader: glsl + `varying vec3 vW;void main(){vec3 d=normalize(vW-cameraPosition);d.y=min(d.y,.55);gl_FragColor=vec4(far(cameraPosition,d),1.);}`

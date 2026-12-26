@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { U, glsl, waveGLSL, waveHeight } from '../water.js'
+import { U, glsl, waveGLSL, waveHeight, Paint } from '../water.js'
 import { BLOOMS } from '../pond.js'
 import { mat, instanced, join } from '../mat.js'
 import { clamp, mix, ss, ease } from '../actors.js'
@@ -87,7 +87,7 @@ function eagle() {
   for (let i = 0; i < 5; i++) for (let j = 0; j < n; j++) { const c = i === 0 ? bill : i < 2 ? white : dark; tri(at(ring[i], j), at(ring[i + 1], j), at(ring[i], j + 1), c); tri(at(ring[i + 1], j), at(ring[i + 1], j + 1), at(ring[i], j + 1), c) }
   tri([-.26, .02, .05], [-.26, .02, -.05], [-.56, .01, .15], white); tri([-.26, .02, -.05], [-.56, .01, -.15], [-.56, .01, .15], white)
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setAttribute('aW', new T.Float32BufferAttribute(K, 1)); g.computeVertexNormals()
-  const m = new T.Mesh(g, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { ...U, uBeat: { value: 0 } }, vertexShader: 'attribute vec3 color;attribute float aW;uniform float uBeat;varying vec3 vC,vN,vW;void main(){vec3 p=position;float s=sign(p.z);p.y+=uBeat*aW*aW*.62;p.z-=s*abs(uBeat)*aW*aW*.18;vC=color;vN=mat3(modelMatrix)*normalize(normal+vec3(0.,0.,-s*uBeat*aW*.8));vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+  const m = new T.Mesh(g, new Paint({ side: T.DoubleSide, uniforms: { ...U, uBeat: { value: 0 } }, vertexShader: 'attribute vec3 color;attribute float aW;uniform float uBeat;varying vec3 vC,vN,vW;void main(){vec3 p=position;float s=sign(p.z);p.y+=uBeat*aW*aW*.62;p.z-=s*abs(uBeat)*aW*aW*.18;vC=color;vN=mat3(modelMatrix)*normalize(normal+vec3(0.,0.,-s*uBeat*aW*.8));vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader: glsl + 'varying vec3 vC,vN,vW;void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 E=uSkyCol*(.75+.75*N.y)+uSunCol*.8*max(dot(N,uSunAir),0.);vec3 c=mix(vC*E,uSkyCol*vec3(.92,1.,1.06)*.8,.10);gl_FragColor=vec4(c,1.);}' })); m.frustumCulled = false; return m
 }
 
@@ -100,15 +100,15 @@ export function line({ scene, cam, gl, post, life, world, change, canvas }) {
   const snowTop = 'uniform vec2 uSlab;float snowTop(vec2 p){float w=p.y+.7*sin(p.x*.41),a=.5+.24*sin(w*1.05+p.x*.33)+.14*sin(p.x*1.27-w*.62+2.1)+.09*sin(p.x*2.9+w*1.7+.6)+.035*sin(p.x*6.3-w*4.1);return uSlab.y*(.62+.72*a);}' // drifts: the same height for the cut and for the surface behind it
   const vert = 'varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}', uni = { ...U, ...A }
 
-  const dome = new T.Mesh(new T.BoxGeometry(300, 300, 300), new T.ShaderMaterial({ uniforms: uni, side: T.BackSide, depthWrite: false, vertexShader: vert, fragmentShader: glsl + airGLSL(s) + 'varying vec3 vW;void main(){gl_FragColor=vec4(view(normalize(vW-cameraPosition),1.,0.),1.);}' })); dome.renderOrder = -10
+  const dome = new T.Mesh(new T.BoxGeometry(300, 300, 300), new Paint({ uniforms: uni, side: T.BackSide, depthWrite: false, vertexShader: vert, fragmentShader: glsl + airGLSL(s) + 'varying vec3 vW;void main(){gl_FragColor=vec4(view(normalize(vW-cameraPosition),1.,0.),1.);}' })); dome.renderOrder = -10
   const SH = `vec2(atan(d.x,-d.z)/2.0944+.185,${s.line.toFixed(5)}+(asin(d.y)-.0004)/.250)`
-  const stars = new T.Points(starField(), new T.ShaderMaterial({ uniforms: { ...uni, uPx: { value: 1 }, uShow: { value: 0 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+  const stars = new T.Points(starField(), new Paint({ uniforms: { ...uni, uPx: { value: 1 }, uShow: { value: 0 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     vertexShader: glsl + 'uniform sampler2D tShore,tBare;uniform mat3 uStar;uniform float uPx,uShow,uCover;attribute vec3 st;varying vec4 vC;varying float vS;void main(){vec3 d=uStar*position;float e=d.y;vec2 uv=' + SH + ';float tree=uv.y<.98?(uLeaves>.5?textureLod(tShore,uv,1.).a:textureLod(tBare,uv,1.).a):0.,air=exp(-.16/max(e+.02,.02)),tw=1.+.35*smoothstep(.35,.05,e)*sin(uTime*(5.+4.*st.z)+st.z*60.);float b=pow(2.512,1.9-st.x)*air*tw*uShow*(1.-tree)*smoothstep(.0,.03,e);vC=vec4(st.y>.5?vec3(1.,.80,.60):st.y<-.5?vec3(.78,.88,1.):vec3(1.,.97,.93),b);vS=uPx*(1.9+2.1*smoothstep(3.4,-1.,st.x));gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+d*140.,1.);gl_PointSize=vS;if(b<.006||e<0.)gl_Position=vec4(2.,2.,2.,1.);}',
     fragmentShader: 'varying vec4 vC;varying float vS;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vC.rgb*vC.a*exp(-r*r*3.2)*smoothstep(1.,.7,r),1.);}' })); stars.renderOrder = -9
 
   // The water from above: rings of small squares, finer near the eye.
   const g = new T.BufferGeometry(), P = [], I = [], NR = 170, NA = 150; for (let i = 0; i <= NR; i++) { const r = .25 * 560 ** (i / NR); for (let j = 0; j <= NA; j++) { const a = (j / NA - .5) * 2.7; P.push(sin(a) * r, 0, -cos(a) * r); if (i < NR && j < NA) { const k = i * (NA + 1) + j; I.push(k, k + 1, k + NA + 1, k + 1, k + NA + 2, k + NA + 1) } } } g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I)
-  const top = new T.Mesh(g, new T.ShaderMaterial({ uniforms: { ...uni, tMir: { value: mr.texture }, uMirM: { value: M }, uRip: U.uRip }, side: T.DoubleSide,
+  const top = new T.Mesh(g, new Paint({ uniforms: { ...uni, tMir: { value: mr.texture }, uMirM: { value: M }, uRip: U.uRip }, side: T.DoubleSide,
     vertexShader: glsl + waveGLSL + snowTop + 'varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;float d=length(vW.xz);if(uIce<.5)vW.y+=wave(vW.xz,uTime).x*smoothstep(26.,6.,d);else vW.y+=snowTop(vW.xz);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
     fragmentShader: glsl + waveGLSL + snowTop + airGLSL(s) + `
       varying vec3 vW;uniform sampler2D tMir;uniform mat4 uMirM;uniform vec4 uRip[8];

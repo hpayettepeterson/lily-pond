@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { U, glsl, FLOOR, rippleAt } from './water.js'
+import { U, glsl, FLOOR, rippleAt, Paint } from './water.js'
 import { floorY, LOG, ROCKS } from './ground.js'
 const { sin, cos, PI, hypot, max, min, exp, abs, sqrt, atan2, asin } = Math
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
@@ -53,7 +53,7 @@ export class Puffs extends T.Mesh {
     const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n
     const a = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(T.DynamicDrawUsage), b = new T.InstancedBufferAttribute(new Float32Array(n * 2), 2).setUsage(T.DynamicDrawUsage)
     g.setAttribute('pa', a); g.setAttribute('pb', b)
-    super(g, new T.ShaderMaterial({
+    super(g, new Paint({ top: 12,
       uniforms: U, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
       vertexShader: glsl + `attribute vec4 pa;attribute vec2 pb;varying vec2 q;varying vec3 vW;varying vec2 k;void main(){q=position.xy;k=pb;vW=pa.xyz;gl_Position=projectionMatrix*(viewMatrix*vec4(pa.xyz,1.)+vec4(position.xy*pa.w*vec2(1.,pb.x<.5?.84:1.),0.,0.));}`,
       fragmentShader: glsl + `varying vec2 q;varying vec3 vW;varying vec2 k;void main(){

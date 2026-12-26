@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { U, glsl } from './water.js'
+import { U, glsl, Paint } from './water.js'
 import { bumpGLSL } from './mat.js'
 import { PIVOT } from './fishgeo.js'
 
@@ -104,7 +104,7 @@ attribute vec4 iA; // tail phase, stroke size, bend, tail lag
 attribute vec4 iB; // jaw, gill, pectoral phase, fin spread
 attribute vec4 iC; // seed, pectoral stroke, pectoral angle, tone
 uniform float uLen,uHinge,uWaves;
-varying vec3 vW,vN,vS;varying vec4 vD,vC;varying vec2 vUv;
+varying vec3 vW;centroid varying vec3 vP,vN,vS;centroid varying vec4 vD,vC;centroid varying vec2 vUv;
 mat3 ry(float a){float s=sin(a),c=cos(a);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);}
 mat3 rx(float a){float s=sin(a),c=cos(a);return mat3(1.,0.,0.,0.,c,s,0.,-s,c);}
 mat3 rz(float a){float s=sin(a),c=cos(a);return mat3(c,s,0.,-s,c,0.,0.,0.,1.);}
@@ -138,51 +138,50 @@ void main(){
   p=vec3(p.x+sh-side*sin(th),p.y,z0+side*cos(th));
   n=vec3(n.x*cos(th)-n.z*sin(th),n.y,n.x*sin(th)+n.z*cos(th));
   mat4 M=modelMatrix*instanceMatrix;
-  vW=(M*vec4(p,1.)).xyz;vN=normalize(mat3(M)*n);vS=normalize(mat3(M)*vec3(-sin(th),0.,cos(th)));
+  vW=(M*vec4(p,1.)).xyz;vP=vW;vN=normalize(mat3(M)*n);vS=normalize(mat3(M)*vec3(-sin(th),0.,cos(th)));
   gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);
 }`
 
 const shade = /* glsl */`
-varying vec3 vW,vN,vS;varying vec4 vD,vC;varying vec2 vUv;uniform sampler2D tSkin,tForm;uniform float uSp,uEnd,uLen;uniform vec3 uFin,uRay;uniform float uPale;
+varying vec3 vW;centroid varying vec3 vP,vN,vS;centroid varying vec4 vD,vC;centroid varying vec2 vUv;uniform sampler2D tSkin,tForm;uniform float uSp,uEnd,uLen;uniform vec3 uFin,uRay;uniform float uPale;
 ${bumpGLSL}
 vec3 wet(vec3 N,vec3 V,vec3 alb,float gl,float sil,float ao,vec3 tr){
-  vec3 c=lit(vW,N,V,alb,gl,0.,tr,ao);
+  vec3 c=lit(vP,N,V,alb,gl,0.,tr,ao);
   // Guanine plates stand upright in the skin and mirror the water at eye level.
   vec3 Q=normalize(mix(N,vS*sign(dot(vS,N)),.55));sil*=smoothstep(.0,.22,dot(Q,V)); // a plate that looks away mirrors nothing
-  vec3 e=around(vW,reflect(-V,Q))*2.4+sunAt(vW)*.10*pow(max(dot(normalize(uSun+V),Q),0.),9.);
+  vec3 e=around(vP,reflect(-V,Q))*2.4+sunAt(vP)*.10*pow(max(dot(normalize(uSun+V),Q),0.),9.);
   return mix(c,e*mix(vec3(.75),alb*3.2,.55)*ao,sil);
 }`
 export function fishMaterials(gl, sp, fish) {
   const [skin, form] = bakeSkin(gl, sp, fish)
   const F = { bass: [[.13, .125, .055], [.07, .07, .028]], wperch: [[.17, .165, .125], [.08, .08, .055]], sunfish: [[.16, .135, .045], [.075, .065, .02]], fry: [[.15, .14, .075], [.08, .075, .04]] }[sp]
   const uniforms = { ...U, tSkin: { value: skin }, tForm: { value: form }, uSp: { value: ID[sp] }, uEnd: { value: fish.end }, uLen: { value: 1 }, uHinge: { value: fish.spec.mouth[0] }, uWaves: { value: sp === 'pickerel' ? .92 : sp === 'sunfish' ? 1.15 : 1.0 }, uFin: { value: new T.Vector3(...F[0]) }, uRay: { value: new T.Vector3(...F[1]) }, uPale: { value: 0 } }
-  const body = new T.ShaderMaterial({ uniforms, side: T.DoubleSide, vertexShader: glsl + move, fragmentShader: glsl + shade + `
+  const body = new Paint({ top: 3, exact: true, uniforms, side: T.DoubleSide, vertexShader: glsl + move, fragmentShader: glsl + shade + `
     void main(){
-      cut(vW);vec3 N=normalize(vN),V=normalize(cameraPosition-vW);float part=vD.x;
+      cut(vP);vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float part=vD.x;
       N=normalize(N+V*max(0.,.12-dot(N,V)));
-      vec3 c;
+      // The skin is read before the branches: a chip compares neighbour points for it, and at the lip these take different branches.
+      vec2 uvs=vec2(vUv.x/uEnd,vUv.y);vec4 skin=texture2D(tSkin,uvs),form=texture2D(tForm,uvs);
+      vec3 rough=bump(N,vW,form.r*.0034*instScale(),1.-smoothstep(.6,2.6,length(cameraPosition-vP))),c;
       if(part>1.5&&part<2.5){ // eye
         float r=vD.z,a=vD.w;vec2 q=r*vec2(cos(a),sin(a));
         float pup=length((q-vec2(-.07,0.))*vec2(.93,1.));
         vec3 iris=uSp<.5||uSp>5.5?vec3(.33,.20,.045):uSp<1.5?vec3(.42,.38,.24):uSp<2.5?vec3(.40,.34,.10):uSp<3.5?vec3(.46,.36,.10):uSp<4.5?vec3(.26,.20,.10):vec3(.42,.16,.05);
         iris*=.62+.55*fbm(vec3(q*9.,2.))+.35*smoothstep(.62,.50,pup);
         vec3 k=mix(vec3(.004),iris,smoothstep(.43,.50,pup));k=mix(k,vec3(.03,.03,.018),smoothstep(.84,.95,r));
-        c=lit(vW,N,V,k,.55,0.,vec3(0.),.8);
-        c+=around(vW,reflect(-V,N))*(.05+.35*pow(1.-max(dot(N,V),0.),4.));
+        c=lit(vP,N,V,k,.55,0.,vec3(0.),.8);
+        c+=around(vP,reflect(-V,N))*(.05+.35*pow(1.-max(dot(N,V),0.),4.));
       }else if(part>2.5&&part<3.5){ // inside the mouth
-        float op=smoothstep(.10,.45,vD.w);c=lit(vW,N,V,mix(vec3(.050,.046,.024),vec3(.40,.31,.235),op),.3,0.,vec3(0.),mix(.7,.42,op));
+        float op=smoothstep(.10,.45,vD.w);c=lit(vP,N,V,mix(vec3(.050,.046,.024),vec3(.40,.31,.235),op),.3,0.,vec3(0.),mix(.7,.42,op));
       }else{
-        vec2 t=vec2(vUv.x/uEnd,vUv.y);vec4 a=texture2D(tSkin,t),f=texture2D(tForm,t);
-        float near=1.-smoothstep(.6,2.6,length(cameraPosition-vW));
-        N=bump(N,vW,f.r*.0034*instScale(),near);
-        vec3 alb=a.rgb*a.rgb*mix(.78,1.22,vC.w);
-        c=wet(N,V,alb,f.g,a.a*mix(1.,.72,f.a),f.b,vec3(0.));
+        vec3 alb=skin.rgb*skin.rgb*mix(.78,1.22,vC.w);
+        c=wet(rough,V,alb,form.g,skin.a*mix(1.,.72,form.a),form.b,vec3(0.));
       }
-      gl_FragColor=vec4(fog(c,vW),1.);
+      gl_FragColor=vec4(fog(c,vP),1.);
     }`.replace('instScale()', 'uLen') })
-  const fins = new T.ShaderMaterial({ uniforms, side: T.DoubleSide, transparent: true, depthWrite: true, vertexShader: glsl + move, fragmentShader: glsl + shade + `
+  const fins = new Paint({ top: 3, exact: true, uniforms, side: T.DoubleSide, transparent: true, depthWrite: true, vertexShader: glsl + move, fragmentShader: glsl + shade + `
     void main(){
-      cut(vW);vec3 N=normalize(vN),V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;
+      cut(vP);vec3 N=normalize(vN),V=normalize(cameraPosition-vP);if(dot(N,V)<0.)N=-N;
       float part=vD.x,r=vD.z,a=vD.w;
       float cnt=part<4.5?(uSp<.5||uSp>4.5&&uSp<5.5?10.:uSp<1.5?9.:uSp<2.5?13.:12.):part<5.5?14.:part<6.5?19.:part<7.5?11.:part<8.5?6.:15.;
       if(uSp>2.5&&uSp<4.5&&part<4.5)cnt=15.;
@@ -222,8 +221,8 @@ export function fishMaterials(gl, sp, fish) {
         vec4 q=texture2D(tSkin,vec2(.96,mix(.62,.10,a)));alb=mix(alb,q.rgb*q.rgb*mix(.78,1.22,vC.w),sk);alpha=mix(alpha,1.,sk);}
       alpha*=1.-smoothstep(.93,1.,r+.06*(mot-.5)+.05*(1.-ray)*step(r,1.))*.75;
       if(alpha<.05)discard;
-      vec3 c=lit(vW,N,V,alb,.35,0.,alb*(1.-.55*ray)*(1.-sk)*.95,.92);
-      gl_FragColor=vec4(fog(c,vW),alpha);
+      vec3 c=lit(vP,N,V,alb,.35,0.,alb*(1.-.55*ray)*(1.-sk)*.95,.92);
+      gl_FragColor=vec4(fog(c,vP),alpha);
     }` })
   return { body, fins }
 }

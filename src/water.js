@@ -146,6 +146,13 @@ vec3 dry(vec3 p,vec3 N,vec3 V,vec3 alb,float gl,float sil,vec3 tr,float ao){
   return mix(c,env*mix(vec3(1.),alb*2.,.6),sil*.6);
 }`
 
+// Some graphics chips calculate an invalid number at a very thin triangle, for example at the lip of a fish. The glow would make a white square from
+// one such point. So no material gives one: "exact" leaves such a point out; the others make it dark, which costs less. "top": no brighter light.
+const sure = (f, top, exact) => f.replace(/void\s+main\s*\(\s*\)/, 'void draw()') + '\nvoid main(){draw();' + (exact ? 'uvec4 b=floatBitsToUint(gl_FragColor)&0x7f800000u;if(b.x==0x7f800000u||b.y==0x7f800000u||b.z==0x7f800000u||b.w==0x7f800000u)discard;' : '') + `gl_FragColor=min(max(gl_FragColor,0.),vec4(vec3(${top.toFixed(1)}),1.))*float(dot(gl_FragColor.rgb,vec3(1.))<1e4);}`
+export class Paint extends T.ShaderMaterial {
+  constructor({ top = 90, exact = false, ...p } = {}) { super(p.fragmentShader ? { ...p, fragmentShader: sure(p.fragmentShader, top, exact) } : undefined) }
+}
+
 // Waves that repeat over one caustic tile. The same function moves the surface and the light.
 const waves = []
 {
@@ -177,7 +184,7 @@ export class Caustics {
       vertexShader: `uniform float uTime;uniform vec3 uSun;varying vec2 a,b;${waveGLSL}
         void main(){vec2 q=position.xy*${CAU.toFixed(1)};vec3 w=wave(q,uTime);
         vec2 off=w.yz*.25*1.25*1.9;a=q;b=q+off;gl_Position=vec4(b/${CAU.toFixed(1)}*2.,0.,1.);}`,
-      fragmentShader: `varying vec2 a,b;void main(){float A=length(cross(vec3(dFdx(a),0.),vec3(dFdy(a),0.))),B=length(cross(vec3(dFdx(b),0.),vec3(dFdy(b),0.)));gl_FragColor=vec4(vec3(min(A/max(B,1e-9),9.)),1.);}`
+      fragmentShader: `varying vec2 a,b;void main(){float A=length(cross(vec3(dFdx(a),0.),vec3(dFdy(a),0.))),B=length(cross(vec3(dFdx(b),0.),vec3(dFdy(b),0.)));gl_FragColor=vec4(vec3(clamp(A/max(B,1e-9),0.,9.)),1.);}`
     }))
     m.frustumCulled = false; this.scene.add(m)
   }

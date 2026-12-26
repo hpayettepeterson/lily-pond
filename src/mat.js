@@ -1,9 +1,9 @@
 import * as T from 'three'
-import { U, glsl, dryGLSL } from './water.js'
+import { U, glsl, dryGLSL, Paint } from './water.js'
 
 // One lighting model for every surface under water. Each caller supplies the shape and the colour.
 export function mat({ v = '', vd = '', f = '', fd = '', post = '', uniforms = {}, side = T.DoubleSide, transparent = false, a2c = false, depthWrite = true, solid = false, bulk = false, ...rest }) {
-  return new T.ShaderMaterial({
+  return new Paint({ top: 12,
     uniforms: { ...U, ...uniforms }, side, transparent, alphaToCoverage: a2c, depthWrite, ...rest,
     vertexShader: glsl + `
       varying vec3 vW,vN,vL;varying vec2 vUv;varying vec4 vX;

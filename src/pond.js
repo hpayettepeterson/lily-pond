@@ -300,7 +300,7 @@ function makeMussels(r) {
 // October: leaves from the shore float on the film and sink one by one.
 function makeFloating(r) {
   const g = new T.Group()
-  const m = mat({ solid: false, vd: waveGLSL + 'attribute vec4 sd;varying vec3 vT;', v: `
+  const m = mat({ solid: false, vd: waveGLSL + 'attribute vec4 sd;varying vec3 vT;', fd: 'varying vec3 vT;', v: `
       float on=step(sd.x,uFloat);vec3 o=M[3].xyz;vec3 l=P-o;
       if(sd.w<.5){ // afloat, pushed by the wind
         o.x=mod(o.x+uDrift*(.7+.6*sd.y)*40.+7.,14.)-7.;o.xz+=.03*vec2(sin(uTime*.23+sd.y*40.),cos(uTime*.19+sd.z*40.));vec3 w=wave(o.xz,uTime);
@@ -315,7 +315,6 @@ function makeFloating(r) {
     f: `if(uMir==2.){gl_FragColor=vec4(.9);return;}
       float vein=smoothstep(.02,.0,abs(vL.x))+.55*smoothstep(.12,.0,abs(fract((abs(vL.x)*.8+vL.z)*8.)-.5)*.9),sp=fbm(vec3(vL.xz*11.,vX.y*40.));
       alb=vT*.30*mix(.6,1.1,sp);tr=vT*(1.-.5*vein)*mix(.55,1.1,sp);tr=mix(tr,vec3(.10,.05,.015),smoothstep(.60,.72,sp)*.8);gl=.2;` })
-  m.fragmentShader = m.fragmentShader.replace('void main(){', 'varying vec3 vT;void main(){')
   for (let k = 0; k < 3; k++) {
     const list = [], S = []
     for (let i = 0; i < 40; i++) { const sink = i > 33; list.push({ p: sink ? [(r() - .5) * 2.6, 0, -1.2 - 1.6 * r()] : [(r() - .5) * 14, 0, .4 - 6.4 * r()], r: [0, r() * 6.28, 0], s: .07 + .055 * r() }); S.push(sink ? .3 + .1 * r() : r() * .98 + .01, r(), r(), sink ? 1 : 0) }
