@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mat, bumpGLSL, onLayers, attr, join } from './mat.js'
 import { V, R, clamp, mix, ss, wrap, ease, solid, solidBody, Tube, floorY, rippleAt } from './actors.js'
-import { loft, web, webF, eyeMat, eyeball, place, dirOf } from './creatures.js'
+import { loft, web, webF, eyeMat, eyeball, place, ride, dirOf } from './creatures.js'
 const { sin, cos, PI, max, min, abs, atan2, asin, hypot } = Math
 const t1 = V(), t2 = V(), t3 = V()
 
@@ -171,7 +171,7 @@ export function makeBeaver(W) {
     // The body bends into the turn; the tail steers and moves a little with each push.
     const E = (k, v, t) => o[k] += (v - o[k]) * ease(dt, t); E('hp', hp + clamp(o.pv * .25, -.3, .3), .25); E('hy', hy + clamp(o.w * .35, -.4, .4) + (dig ? 0 : .07 * sin(o.t * 1.1 + o.s)), .3); E('tp', tp + clamp(o.pv * .5, -.4, .4) , min(tau, .12)); E('wag', top || dig ? .03 : .17 * min(1, o.v / .6), .5); E('tw', clamp(-o.w * .55, -.6, .6), .25); E('arch', (top ? .06 : .13) + (1 - o.alt) * .13 * push + dig * .26, .15); E('dig', dig, .4)
     spine(x => x > 0 ? o.hp * ss(x, .08, .25) : o.arch * ss(-x, .02, .40) - o.tp * ss(-x, .44, .60) + .22 * o.tp * ss(-x, .60, .82) + o.wag * ss(-x, .40, .74) * sin(o.stroke * 2 * PI + .4 - 5 * (-x - .42)), x => x > 0 ? o.hy * ss(x, .06, .25) : o.tw * .55 * ss(-x, 0, .42) + o.tw * ss(-x, .45, .80))
-    place(body, o.pos, o.yaw, o.pitch, o.roll); at(HX, 0, 0, head.position); const k = (HX - X0) / (X1 - X0) * (N - 1) | 0; head.rotation.set(0, A[k].y, A[k].x, 'YZX'); body.updateMatrixWorld()
+    const seat = ride(o, -.34, .30, .11); place(body, seat, o.yaw, o.pitch + o.tilt, o.roll + o.heel * .7); at(HX, 0, 0, head.position); const k = (HX - X0) / (X1 - X0) * (N - 1) | 0; head.rotation.set(0, A[k].y, A[k].x, 'YZX'); body.updateMatrixWorld()
 
     const set = (p, x, y, z) => at(x, y, z, p).applyMatrix4(body.matrixWorld), Q = (f, x, yaw, pitch, roll) => { const k = clamp((x - X0) / (X1 - X0), 0, 1) * (N - 1) | 0; f.quaternion.copy(body.quaternion).multiply(q1.setFromEuler(eu.set(0, A[k].y, A[k].x, 'YZX'))).multiply(q1.setFromEuler(eu.set(roll, yaw, pitch, 'YZX'))) }
     for (const { s, leg, foot } of hind) {

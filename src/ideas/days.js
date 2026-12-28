@@ -40,7 +40,7 @@ function budget() { pondBudget(Array.from({ length: D.n }, (_, i) => ({ t: D.mea
 const store = new Map()
 function hours(i) {
   if (!store.has(i)) { const o = { v: null }; store.set(i, o); if (store.size > 40) store.delete(store.keys().next().value)
-    const u = `${i < NOW() - 60 ? ARCHIVE : 'https://api.open-meteo.com/v1/forecast'}?latitude=${LAT}&longitude=${LON}&start_date=${iso(i)}&end_date=${iso(i + 1)}&hourly=temperature_2m,cloud_cover,precipitation,snowfall,wind_speed_10m&timezone=GMT&timeformat=unixtime`
+    const u = `${i < NOW() - 60 ? ARCHIVE : 'https://api.open-meteo.com/v1/forecast'}?latitude=${LAT}&longitude=${LON}&start_date=${iso(i)}&end_date=${iso(i + 1)}&hourly=temperature_2m,cloud_cover,precipitation,snowfall,wind_speed_10m,wind_direction_10m&timezone=GMT&timeformat=unixtime`
     fetch(u, { signal: AbortSignal.timeout(20000), referrerPolicy: 'no-referrer' }).then(r => r.ok ? r.json() : null).then(j => { const h = j?.hourly; if (h?.temperature_2m?.slice(0, 29).every(Number.isFinite)) o.v = h }).catch(() => { }) }
   return store.get(i).v
 }
@@ -48,7 +48,7 @@ const drops = mm => mm > .08 ? clamp(.16 + .42 * sqrt(mm / 3), 0, 1) : 0, flakes
 const still = { fog: 0, storm: 0 }
 function weatherAt(i, h, whole) {
   const H = !whole && hours(i)
-  if (H) { const d = date(i), x = clamp((atPond(d.getUTCFullYear(), doyOf(i), h) / 1000 - H.time[0]) / 3600, 0, H.time.length - 1.001), a = floor(x), k = x - a, v = n => mix(H[n][a] ?? 0, H[n][a + 1] ?? 0, k), s = v('snowfall'), p = v('precipitation'); const wet = max(flakes(s), s > .05 ? 0 : drops(p)); return { ...still, cloud: max(v('cloud_cover') / 100, wet > .2 ? .92 : 0), snow: flakes(s), rain: s > .05 ? 0 : drops(p), wind: clamp(v('wind_speed_10m') / 40, .04, 1), air: v('temperature_2m'), kmh: v('wind_speed_10m') } }
+  if (H) { const d = date(i), x = clamp((atPond(d.getUTCFullYear(), doyOf(i), h) / 1000 - H.time[0]) / 3600, 0, H.time.length - 1.001), a = floor(x), k = x - a, v = n => mix(H[n][a] ?? 0, H[n][a + 1] ?? 0, k), s = v('snowfall'), p = v('precipitation'), W = H.wind_direction_10m, from = Number.isFinite(W?.[a]) ? W[a] + (((W[a + 1] ?? W[a]) - W[a] + 540) % 360 - 180) * k : undefined; const wet = max(flakes(s), s > .05 ? 0 : drops(p)); return { ...still, cloud: max(v('cloud_cover') / 100, wet > .2 ? .92 : 0), snow: flakes(s), rain: s > .05 ? 0 : drops(p), wind: clamp(v('wind_speed_10m') / 40, .04, 1), air: v('temperature_2m'), kmh: v('wind_speed_10m'), from } }
   const r = D.rain[i], s = D.snow[i], wind = D.wind[i] * .62, air = whole ? D.mean[i] : (D.hi[i] + D.lo[i]) / 2 - (D.hi[i] - D.lo[i]) / 2 * cos((h - 3.5) / 24 * 2 * PI)
   if (whole) return { ...still, cloud: D.cloud[i], rain: s > .4 || r < 1 ? 0 : clamp(r / 26, .12, .85), snow: s > .4 ? clamp(s / 14, .2, 1) : 0, wind: clamp(wind / 40, .04, 1), air, kmh: wind }
   const wet = r > .6, part = clamp(.12 + r / 18, 0, 1), mid = (i * 7.31 + 13.7) % 24, off = min(abs(h - mid), 24 - abs(h - mid)), on = wet && off < 12 * part ? 1 : 0 // when nothing is known about the hours, a wet day has one wet part

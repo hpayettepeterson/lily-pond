@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { U } from './water.js'
+import { blow } from './waves.js'
 
 // Season, weather and light at Lily Pond, Edgecomb, Maine. Each of the three can follow the real pond or be set by hand.
 const LAT = 43.98, LON = -69.62, D = Math.PI / 180, { sin, cos, PI, max, min, abs, exp, pow } = Math
@@ -75,13 +76,13 @@ export function pondBudget(days, each, first) {
 const typical = doy => ({ t: 7.7 + 12.8 * cos((doy - 206) / 365 * 2 * PI), doy, snowfall: 0 })
 
 async function fetchWeather() {
-  const u = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code,cloud_cover,precipitation,snow_depth,wind_speed_10m&daily=temperature_2m_mean,snowfall_sum,precipitation_sum${document.documentElement.dataset.idea === 'days' ? ',temperature_2m_max,temperature_2m_min,weather_code,cloud_cover_mean,wind_speed_10m_max' : ''}&past_days=90&forecast_days=1&timezone=America%2FNew_York`
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code,cloud_cover,precipitation,snow_depth,wind_speed_10m,wind_direction_10m&daily=temperature_2m_mean,snowfall_sum,precipitation_sum${document.documentElement.dataset.idea === 'days' ? ',temperature_2m_max,temperature_2m_min,weather_code,cloud_cover_mean,wind_speed_10m_max' : ''}&past_days=90&forecast_days=1&timezone=America%2FNew_York`
   const r = await fetch(u, { signal: AbortSignal.timeout(15000), referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error('weather ' + r.status)
   const { current: c, daily: d } = await r.json(), code = c.weather_code
   const days = d.time.map((s, i) => ({ t: d.temperature_2m_mean[i], snowfall: d.snowfall_sum[i] || 0, rain: d.precipitation_sum[i] || 0, doy: Math.round((Date.parse(s) - Date.parse(s.slice(0, 4) + '-01-01')) / 864e5) + 1 })).filter(x => Number.isFinite(x.t))
   const snowing = code >= 71 && code <= 77 || code === 85 || code === 86, storm = code >= 95, wet = storm || code >= 51 && code <= 67 || code >= 80 && code <= 82, fog = code === 45 || code === 48
   const heavy = [65, 67, 82, 97, 99].includes(code) ? 1 : [63, 66, 81, 95, 96].includes(code) ? .65 : code >= 51 && code <= 57 ? .2 : .4
-  const wx = { cloud: clamp(c.cloud_cover / 100, 0, 1), rain: wet ? heavy : 0, snow: snowing ? clamp(.35 + c.precipitation * .4, .35, 1) : 0, wind: clamp(c.wind_speed_10m / 40, .04, 1), fog: fog ? 1 : 0, storm: storm ? 1 : 0 }
+  const wx = { cloud: clamp(c.cloud_cover / 100, 0, 1), rain: wet ? heavy : 0, snow: snowing ? clamp(.35 + c.precipitation * .4, .35, 1) : 0, wind: clamp(c.wind_speed_10m / 40, .04, 1), kmh: c.wind_speed_10m, from: c.wind_direction_10m, fog: fog ? 1 : 0, storm: storm ? 1 : 0 }
   const name = storm ? 'thunderstorm' : snowing ? 'snow' : fog ? 'fog' : wet ? (heavy < .3 ? 'light rain' : 'rain') : wx.cloud > .85 ? 'cloudy' : wx.cloud > .3 ? 'sun and clouds' : 'clear'
   return { wx, name, air: c.temperature_2m, ...pondBudget(days.slice(0, -1)), snowOnIce: c.snow_depth || 0, daily: d }
 }
@@ -118,8 +119,9 @@ export class World {
     if (!old || old.doy !== doy || old.iced !== this.env.iced) this.onSeason?.(this.env, !!old && this.season === 'now' && this.was === 'now')
     this.was = this.season
   }
+  given() { return this.weather === 'now' ? this.past?.wx || this.live?.wx || WEATHER.partly : WEATHER[this.weather] }
   sky() { // weather that fits the temperature
-    const s = this.weather === 'now' ? this.past?.wx || this.live?.wx || WEATHER.partly : WEATHER[this.weather], cold = this.env.air < 2.5, w = { cloud: s.cloud, rain: s.rain, snow: s.snow, wind: s.wind, fog: s.fog, storm: s.storm }
+    const s = this.given(), cold = this.env.air < 2.5, w = { cloud: s.cloud, rain: s.rain, snow: s.snow, wind: s.wind, fog: s.fog, storm: s.storm }
     if (w.snow && !cold && this.season !== 'now') { w.rain = max(w.rain, w.snow * .6); w.snow = 0 }
     return w
   }
@@ -128,7 +130,8 @@ export class World {
   allowed(n) { const w = WEATHER[n], usual = typical(this.env.doy).t; return !(w.cold && min(this.env.air, usual) > 4) && !(w.warm && max(this.env.air, usual) < 5) }
   get h() { return this.hour === 'now' ? pondClock().h : this.hour }
   step(dt) {
-    if (!this.env.iced) U.uDrift.value += dt * this.w.wind * .004 // leaves on the water move with about 2 per cent of the wind speed
+    const g0 = this.given(); this.level = blow(dt, this.env.iced ? 0 : g0.kmh ?? g0.wind * 40, g0.from ?? 225, dt > .4) // without a known direction, the wind comes from the south-west, as on most summer days
+    U.uDrift.value.addScaledVector(U.uDir.value, dt * (.08 + this.w.wind)) // clouds, snow and the leaves on the water move with the wind
     this.t += dt; const g = this.sky(), k = 1 - exp(-dt / 1.1); for (const n in g) this.w[n] += (g[n] - this.w[n]) * k
     this.nextFlash -= dt; if (this.nextFlash < 0) { this.nextFlash = 9 + 18 * Math.random(); if (this.w.storm > .6 && !this.quiet) this.flash = 1 } this.flash *= exp(-dt / .22)
     return this.light()
@@ -151,7 +154,7 @@ export class World {
     // Ice and snow keep most of the light out.
     const pass = env.iced ? mix(.62, .10, ss(env.snow, 0, .95)) : 1; U.uPass.value = pass; c.multiplyScalar(pass)
     U.uCloud.value = max(w.cloud * .55, thick); U.uRain.value = env.iced ? 0 : w.rain; U.uSnowfall.value = env.iced ? 0 : w.snow; U.uWind.value = env.iced ? 0 : w.wind
-    U.uWave.value = env.iced ? 0 : .30 + 2.0 * w.wind ** 1.25
+    U.uWave.value = env.iced ? 0 : (.30 + 2.0 * w.wind ** 1.25) * (this.level ?? 1)
     const murk = env.murk * (1 + .16 * w.rain * w.rain); U.uKd.value.copy(this.base.kd).multiplyScalar(murk); U.uC.value.copy(this.base.c).multiplyScalar(murk)
     // The eye adapts, but not completely: bad weather and dusk stay darker.
     this.dim = U.uNight.value = 1 - day; const E = lum(U.uSkyCol.value) * 1.9 + lum(U.uSunCol.value) * (env.iced ? .55 : 1), away = ss(U.uSun.value.z, -.25, .3) * s * beam

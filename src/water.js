@@ -45,12 +45,13 @@ export const U = {
   uOcc: { value: Array.from({ length: 10 }, () => new T.Vector4(0, 50, 0, .1)) },
   // Season and weather, set by world.js
   uIce: { value: 0 }, uSnow: { value: 0 }, uPass: { value: 1 }, uPads: { value: 1 }, uPadAge: { value: 0 }, uPadLight: { value: 1 }, uWeed: { value: 1 }, uWeedAge: { value: 0 }, uFloat: { value: 0 }, uLitter: { value: .2 }, uTree: { value: v3(.035, .07, .022) }, uLeaves: { value: 1 },
-  uCloud: { value: 0 }, uNight: { value: 0 }, uRain: { value: 0 }, uSnowfall: { value: 0 }, uWind: { value: .2 }, uWave: { value: 1 }, uDrift: { value: 0 }, uNest: { value: v3(0, 0, 0) },
+  uCloud: { value: 0 }, uNight: { value: 0 }, uRain: { value: 0 }, uSnowfall: { value: 0 }, uWind: { value: .2 }, uWave: { value: 1 }, uDrift: { value: new T.Vector2() }, uNest: { value: v3(0, 0, 0) },
   uPx: { value: .0014 }, uBloom: { value: 0 }, uCamY: { value: -1.1 }, uRip: { value: Array.from({ length: 8 }, () => new T.Vector4(0, 0, -99, 0)) },
 }
 
 export const glsl = /* glsl */`
-uniform float uTime,uMir,uIce,uSnow,uPass,uPads,uPadAge,uPadLight,uWeed,uWeedAge,uFloat,uLitter,uLeaves,uCloud,uNight,uRain,uSnowfall,uWind,uDrift;
+uniform float uTime,uMir,uIce,uSnow,uPass,uPads,uPadAge,uPadLight,uWeed,uWeedAge,uFloat,uLitter,uLeaves,uCloud,uNight,uRain,uSnowfall,uWind;
+uniform vec2 uDir,uDrift; // the direction of the wind, and how far it went since the start
 uniform vec3 uTree,uNest;
 uniform vec3 uSun,uSunAir,uSunCol,uSkyCol,uKd,uC,uScat;
 uniform sampler2D tCau,tMask,tNoise;
@@ -73,7 +74,7 @@ float pads(vec2 q,float lod){
 }
 float focus(vec3 p){
   float dep=max(0.,-p.y);
-  float c=textureLod(tCau,toSurf(p)/CAU,abs(dep-1.2)*1.5).r;
+  vec2 q=toSurf(p);float c=textureLod(tCau,vec2(dot(q,uDir),uDir.x*q.y-uDir.y*q.x)/CAU,abs(dep-1.2)*1.5).r;
   return mix(1.,c,smoothstep(0.,.45,dep)*exp(-.16*dep));
 }
 vec3 sunAt(vec3 p){
@@ -153,18 +154,17 @@ export class Paint extends T.ShaderMaterial {
   constructor({ top = 90, exact = false, ...p } = {}) { super(p.fragmentShader ? { ...p, fragmentShader: sure(p.fragmentShader, top, exact) } : undefined) }
 }
 
-// Waves that repeat over one caustic tile. The same function moves the surface and the light.
+// Waves that repeat over one caustic tile. They make the pattern of light on the bottom. The waves of the surface itself are in waves.js.
 const waves = []
 {
   const r = rng(41)
-  // Light air: ripples of 15 to 60 cm on a slow, low swell. The third number is the slope.
+  // The third number is the slope.
   for (const [kx, ky, sl] of [[2, 1, .009], [3, -1, .011], [4, 3, .013], [6, 1, .017], [7, -4, .018], [9, 3, .021], [8, 8, .017], [12, -2, .02], [11, 7, .018], [15, 4, .017], [14, -9, .015], [18, 3, .013], [-5, 9, .012], [4, 13, .012], [-3, -7, .008]]) {
     const k = 2 * Math.PI * Math.hypot(kx, ky) / CAU
     waves.push({ kx: 2 * Math.PI * kx / CAU, ky: 2 * Math.PI * ky / CAU, a: sl / k, w: Math.sqrt(9.81 * k + 7.3e-5 * k ** 3), p: r() * 6.28 })
   }
 }
-export const waveHeight = (x, z, t) => U.uWave.value * waves.reduce((h, w) => h + w.a * Math.sin(w.kx * x + w.ky * z - w.w * t + w.p), 0)
-export const waveGLSL = /* glsl */`
+const causticGLSL = /* glsl */`
 uniform float uWave;
 vec3 wave(vec2 p,float t){ // height, slope x, slope z
   vec3 r=vec3(0.);float a;
@@ -180,8 +180,8 @@ export class Caustics {
     const g = new T.PlaneGeometry(1.24, 1.24, grid, grid)
     this.scene = new T.Scene(); this.cam = new T.OrthographicCamera(-.5, .5, .5, -.5, -1, 1)
     const m = new T.Mesh(g, new T.ShaderMaterial({
-      uniforms: { uTime: U.uTime, uSun: U.uSun, uWave: U.uWave }, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor,
-      vertexShader: `uniform float uTime;uniform vec3 uSun;varying vec2 a,b;${waveGLSL}
+      uniforms: { uTime: U.uTime, uWave: U.uWave }, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor,
+      vertexShader: `uniform float uTime;varying vec2 a,b;${causticGLSL}
         void main(){vec2 q=position.xy*${CAU.toFixed(1)};vec3 w=wave(q,uTime);
         vec2 off=w.yz*.25*1.25*1.9;a=q;b=q+off;gl_Position=vec4(b/${CAU.toFixed(1)}*2.,0.,1.);}`,
       fragmentShader: `varying vec2 a,b;void main(){float A=length(cross(vec3(dFdx(a),0.),vec3(dFdy(a),0.))),B=length(cross(vec3(dFdx(b),0.),vec3(dFdy(b),0.)));gl_FragColor=vec4(vec3(clamp(A/max(B,1e-9),0.,9.)),1.);}`

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { U, Caustics, MASK } from './water.js'
+import { Ripples, clock } from './waves.js'
 import { World } from './world.js'
 import { makeSurface, makeBackdrop } from './surface.js'
 import { makePond } from './pond.js'
@@ -15,7 +16,7 @@ const q = new URLSearchParams(location.search), canvas = document.querySelector(
 const gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false })
 gl.outputColorSpace = T.LinearSRGBColorSpace; gl.toneMapping = T.NoToneMapping; gl.autoClear = false
 const cam = new T.PerspectiveCamera(52, 1, .06, 60), scene = new T.Scene()
-const caustics = new Caustics()
+const caustics = new Caustics(), ripples = new Ripples()
 const mirCam = new T.PerspectiveCamera(), mirRT = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 2 }), mirM = new T.Matrix4()
 const maskRT = new T.WebGLRenderTarget(1024, 1024, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, depthBuffer: false }); U.tMask.value = maskRT.texture
 const blank = new T.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true
@@ -31,11 +32,12 @@ const manual = q.has('manual'), here = document.documentElement.dataset.idea, id
 const world = new World(q, (env, soft) => queueMicrotask(() => life.season(env, soft))), fin = post.final.mat.uniforms
 function relight(dt) { const e = world.step(dt); fin.exposure.value = world.exposure; fin.night.value = world.night; mode?.light?.(); life.weather(e) }
 const clearView = q.has('clear') && (() => { U.uC.value.setScalar(.02); U.uKd.value.setScalar(.02); U.uScat.value.setScalar(.004); fin.exposure.value = .62 })
+const part = h => cut.low && Math.min(1, (mode.low?.() ?? cut.low) + Math.max(0, 560 - h) / 1600)
 function resize() {
   const w = innerWidth, h = innerHeight; gl.setPixelRatio(most || scale); gl.setSize(w, h, false)
   cam.aspect = w / h; cam.fov = w < h ? 84 : 70; look = w < h ? .13 : 0; cam.updateProjectionMatrix(); U.uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / (h * scale)
   const a = Math.round(w * scale), b = Math.round(h * scale); // on a low picture, the soft light reaches a little higher
-  post.size(a, b, cut.low && Math.min(1, cut.low + Math.max(0, 560 - b) / 1600)); post.out = scale < most * .98 ? post.small : null; if (post.out) post.small.setSize(a, b); fin.grain.value = post.out ? 0 : 1; mirRT.setSize(a >> 1, b >> 1); const [u, v] = cut.mirror || [0, 1]; mirRT.scissorTest = !!cut.mirror; mirRT.scissor.set(0, u * mirRT.height | 0, mirRT.width, Math.ceil((v - u) * mirRT.height)); whole = true
+  post.size(a, b, part(b)); post.out = scale < most * .98 ? post.small : null; if (post.out) post.small.setSize(a, b); fin.grain.value = post.out ? 0 : 1; mirRT.setSize(a >> 1, b >> 1); const [u, v] = cut.mirror || [0, 1]; mirRT.scissorTest = !!cut.mirror; mirRT.scissor.set(0, u * mirRT.height | 0, mirRT.width, Math.ceil((v - u) * mirRT.height)); whole = true
 }
 // A new size empties the picture. So the size changes only just before the next picture is drawn, never after it: the screen must not turn black.
 addEventListener('resize', () => { dirty = true }); resize()
@@ -46,11 +48,11 @@ function draw() {
   if (dirty) { dirty = false; resize() }
   // On a phone, the two mirror pictures are drawn in turn. After a new size, both are drawn.
   const low = !hand || whole || turns % 2 === 0, high = !hand || whole || turns % 2 === 1; if (!whole) turns++; whole = false
-  U.uTime.value = t; if (mode?.draw) return mode.draw(t)
+  U.uTime.value = t; clock(t); if (cut.low) post.part(part(post.h)); if (mode?.draw) return mode.draw(t)
   cam.position.set(.012 * Math.sin(t * .23), -1.12 + .010 * Math.sin(t * .31), .012 * Math.sin(t * .17)); cam.rotation.set(.25 + .003 * Math.sin(t * .27), look + .004 * Math.sin(t * .19), .003 * Math.sin(t * .21), 'XYZ'); cam.updateMatrixWorld()
   if (q.has('free') || q.has('follow')) life.freeCam?.(cam)
-  mode?.camera?.(cam, t); mode?.before?.()
-  caustics.render(gl)
+  U.uGlass.value = 0; mode?.camera?.(cam, t); mode?.before?.()
+  caustics.render(gl); ripples.render(gl, t)
   gl.setClearColor(0, 0)
   if (low) { U.uMir.value = 2; U.tMask.value = blank; gl.setRenderTarget(maskRT); gl.clear(); gl.render(scene, maskCam); U.tMask.value = maskRT.texture }
   // Mirrored eye above the surface for total internal reflection
@@ -104,7 +106,7 @@ function loop(now) {
   }
 }
 window.pond = {
-  scene, gl, post, mirRT, caustics, draw,
+  scene, gl, post, mirRT, caustics, ripples, draw,
   ready: true, life, world, cam, U, mode, hand, size(s, full) { scale = s; most = full; resize() }, recut(c) { cut = c; dirty = true },
   sim(s) { for (let i = 0, n = Math.round(s * 60); i < n; i++) step(1 / 60); draw(); return t },
   run(s, f) { for (let i = 0, n = Math.round(s * 60); i < n; i++) { if (f?.(i / 60) === true) break; step(1 / 60) } draw() },

@@ -1,20 +1,24 @@
 import * as T from 'three'
-import { U, glsl, waveGLSL, Paint } from './water.js'
+import { U, glsl, Paint } from './water.js'
+import { waveGLSL, ripGLSL } from './waves.js'
 
 // The surface from below: a bright window straight up and a mirror at flat angles.
 export function makeSurface(mirrorTex, mirrorMat) {
-  const g = new T.PlaneGeometry(44, 40, 1, 1); g.rotateX(Math.PI / 2); g.translate(0, 0, -12)
+  // Rings of small squares, finer near the eye: the surface goes up and down with the waves.
+  const g = new T.BufferGeometry(), P = [], I = [], NR = 96, NA = 180, k = 2 * Math.PI / NA
+  for (let i = 0; i <= NR; i++) { const r = i ? .16 * 300 ** ((i - 1) / (NR - 1)) : 0; for (let j = 0; j <= NA; j++) { P.push(Math.sin(j * k) * r, 0, -Math.cos(j * k) * r); if (i < NR && j < NA) { const a = i * (NA + 1) + j, b = a + NA + 1; I.push(a, b, a + 1, a + 1, b, b + 1) } } }
+  g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I)
   const m = new T.Mesh(g, new Paint({
     uniforms: { ...U, tMir: { value: mirrorTex }, uMirM: { value: mirrorMat } }, side: T.DoubleSide,
-    vertexShader: `varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
-    fragmentShader: glsl + waveGLSL + `
+    vertexShader: glsl + waveGLSL + `uniform float uGlass;varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;if(uIce<.5)vW.y+=wave(vW.xz).x*smoothstep(26.,6.,length(vW.xz));if(-(viewMatrix*vec4(vW,1.)).z<uGlass)vW.y=3.;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
+    fragmentShader: glsl + waveGLSL + ripGLSL + `
       varying vec3 vW;uniform sampler2D tMir;uniform mat4 uMirM;uniform vec4 uRip[8];
       vec3 sky(vec3 d){
         float e=d.y;
         vec3 c=mix(vec3(1.12,1.12,1.05),vec3(.34,.60,1.),smoothstep(.0,.9,e))*uSkyCol*1.55;
         float mu=max(dot(d,uSunAir),0.);
         c+=uSunCol*(.35*pow(mu,10.)+1.1*pow(mu,90.)+26.*smoothstep(.9994,.9999,mu));
-        float cl=texture2D(tNoise,d.xz/(d.y+.25)*.11+uTime*.0004).r;
+        float cl=texture2D(tNoise,d.xz/(d.y+.25)*.11-uDrift*.0018).r;
         c=mix(c,uSkyCol*2.7+uSunCol*.25,smoothstep(.5,.72,cl)*min(1.,uCloud*2.2+.15)*.6*smoothstep(.1,.4,e));
         c=mix(c,uSkyCol*mix(1.5,.95,uRain)*(.62+.75*cl),smoothstep(.5,1.,uCloud));c*=mix(1.,.20,uNight);
         // Shoreline trees: pine and maple against the sky.
@@ -57,12 +61,13 @@ export function makeSurface(mirrorTex, mirrorMat) {
       }
       void main(){
         vec3 ray=vW-cameraPosition;float d=length(ray);ray/=d;
-        vec3 w=wave(vW.xz,uTime);
+        vec3 w=wave(vW.xz);
         vec2 sl=w.yz;
         // Capillary detail fades with distance so that it does not shimmer.
         float fine=exp(-d*.45);
         vec2 q=vW.xz*2.3;
         sl+=fine*.05*(texture2D(tNoise,q+vec2(uTime*.05,uTime*.031)).rg-.5+texture2D(tNoise,q*1.9-vec2(uTime*.06,-uTime*.043)).ba-.5);
+        if(uSea.y>.002&&d<9.){vec2 b=along(vW.xz);sl+=back(ripple(b))*uSea.y*gust(b)*uSea.w*.6*exp(-d*.30);}
         if(uRain>.01&&d<6.)sl+=rain(vW.xz,uTime)*.42*exp(-d*.30);
         if(uIce>.5)sl=.020*(texture2D(tNoise,vW.xz*.55).rg-.5)+.012*fine*(texture2D(tNoise,q).ba-.5);
         else for(int i=0;i<8;i++){
@@ -82,7 +87,7 @@ export function makeSurface(mirrorTex, mirrorMat) {
           float a=(1.333*ci-ct)/(1.333*ci+ct),b=(1.333*ct-ci)/(1.333*ct+ci);F=.5*(a*a+b*b);
           T=sky(normalize(refract(ray,N,1.333)));
         }
-        vec4 pr=uMirM*vec4(vW+vec3(sl.x,0.,sl.y)*.9,1.);
+        vec4 pr=uMirM*vec4(vW.x+sl.x*.9,0.,vW.z+sl.y*.9,1.);
         vec2 mu=pr.xy/pr.w*.5+.5;
         vec3 back=far(vec3(vW.x,0.,vW.z),R);
         // Small waves draw a reflection out, more so the farther away it is.
@@ -105,7 +110,7 @@ export function makeSurface(mirrorTex, mirrorMat) {
           c=mix(c,glow*1.35+light*.12,clamp(line,0.,1.)*.62);
           c=mix(c,glow*1.45+.0,bub*.72);
         }
-        gl_FragColor=vec4(fog(c,vW),1.);
+        gl_FragColor=vec4(fog(c,vec3(vW.x,min(vW.y,0.),vW.z)),1.);
       }`
   }))
   m.frustumCulled = false; m.renderOrder = -1

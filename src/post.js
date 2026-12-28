@@ -85,11 +85,12 @@ export class Post {
     this.small = new T.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.out = null // "out": null is the screen
     this.f = 0
   }
-  size(w, h, cut = 1) { // "cut": only this part of the picture is seen, counted from the lower edge
-    this.w = w; this.h = h; this.cut = cut; this.main.setSize(w, h)
+  part(cut) { this.cut = cut; for (const t of [this.main, this.ray, this.ray2, this.q, this.q2, this.e, this.e2]) { t.scissorTest = cut < 1; t.scissor.set(0, 0, t.width, Math.ceil(t.height * cut)) } } // only this part of the picture is seen, counted from the lower edge
+  size(w, h, cut = 1) {
+    this.w = w; this.h = h; this.main.setSize(w, h)
     const z = (a, b, k) => { for (const t of [a, b]) t.setSize(Math.max(2, Math.ceil(w / k)), Math.max(2, Math.ceil(h / k))) }
     z(this.ray, this.ray2, 3); z(this.q, this.q2, 4); z(this.e, this.e2, 16)
-    for (const t of [this.main, this.ray, this.ray2, this.q, this.q2, this.e, this.e2]) { t.scissorTest = cut < 1; t.scissor.set(0, 0, t.width, Math.ceil(t.height * cut)) }
+    this.part(cut)
     this.final.mat.uniforms.px.value.set(1 / w * h / 900, 1 / h * h / 900)
   }
   go(s, target) { this.gl.setRenderTarget(target); this.gl.render(s, quadCam) }

@@ -4,6 +4,7 @@ import { mat, join, onLayers } from '../mat.js'
 import { V, R, clamp, mix, ss, wrap, ease, solid, Tube, rippleAt, floorY } from '../actors.js'
 import { el, picker, clock, words } from './bar.js'
 import { finger, away } from './panel.js'
+import { waveHeight } from '../waves.js'
 const { sin, cos, PI, hypot, max, min, exp, abs, sqrt, atan2, asin, round, floor, log10, pow } = Math
 
 // Fishing. The mouse or a finger is the rod: the lure follows on a line. The fish decide.
@@ -88,7 +89,7 @@ const NAMES = { bass: 'Largemouth bass', perch: 'White perch', sunfish: 'Pumpkin
 export function fishing({ scene, cam, life, world, change, canvas, fin }) {
   const W = life.W, G = makeLures(scene), lure = { kind: 'worm', pos: V(.35, -.02, PZ), v: V(), want: V(.35, -.5, PZ), act: 0, still: 0, swim: 0, yaw: PI, pitch: 0, roll: 0, L: .15, in: true, near: false, get hidden() { return !this.in }, set hidden(v) { }, set gone(v) { }, r: .01 }
   const hole = makeHole(scene), ice = () => world.env.iced; let frozen = null, open = 'worm', lured = 0
-  let H = null, held = null, slack = 0, popT = 0, caught = 0, best = 0, t = 0
+  let H = null, held = null, slack = 0, popT = 0, caught = 0, best = 0, t = 0, rise = 0
   let reach = 1.5 // distance from the eye to the line, in metres
   const line = new Tube(4, 26, 5, k => max(.00016, U.uPx.value * .62 * reach), mat({ f: 'alb=vec3(.20,.21,.15);tr=alb;gl=.6;cov=.52;' })); onLayers(line, 0, 1); scene.add(line)
   const T0 = V(), M = V(), D = V(), A = V(), off = V(), say = words()
@@ -267,12 +268,13 @@ export function fishing({ scene, cam, life, world, change, canvas, fin }) {
       g.position.set(p.x, p.y - .022, p.z); g.rotation.set(0, lure.turn, lure.pitch, 'YZX'); g.h1.rotation.x = .25 * sin(t * 5); eye.y += .001; if (F) { g.rotation.set(F.roll, F.yaw, F.pitch, 'YZX'); eye.copy(p) }
     } else {
       const pop = lure.kind === 'popper', wob = min(1, sp * 1.6), f = t * 2 * PI * (4 + 5 * wob); lure.pitch += ((pop ? .42 * (1 - wob) : clamp(-.12 - v.y * .3, -.6, .5) * wob) - lure.pitch) * ease(dt, .12)
-      g.position.copy(p); g.rotation.set(pop ? 0 : wob * .42 * sin(f), (dir > 0 ? 0 : PI) + (pop ? 0 : wob * .20 * sin(f + 1)), lure.pitch, 'YZX'); if (F) g.rotation.set(F.roll, F.yaw, F.pitch, 'YZX')
+      rise += ((pop && !F && !ice() ? waveHeight(p.x, p.z) : 0) - rise) * ease(dt, F ? .1 : .03); eye.y += rise // it floats on the waves
+      g.position.copy(p); g.position.y += rise; g.rotation.set(pop ? 0 : wob * .42 * sin(f), (dir > 0 ? 0 : PI) + (pop ? 0 : wob * .20 * sin(f + 1)), lure.pitch, 'YZX'); if (F) g.rotation.set(F.roll, F.yaw, F.pitch, 'YZX')
       for (const h of [g.h1, g.h2]) h.rotation.x = .3 * sin(f * .5 + h.position.x * 9); eye.x += dir * cos(lure.pitch) * lure.L * .5; eye.y += sin(lure.pitch) * lure.L * .5; if (F) F.heading(eye).multiplyScalar(lure.L * .5).add(p)
     }
     line.visible = lure.in || !!F; reach += ((held?.on ? max(.44, held.f.L * 1.5) : 1.5) - reach) * ease(dt, .3)
     if (line.visible) { // from the lure up to the rod outside the water
-      const sy = .012, near = !H && held?.on, tx = near ? eye.x + .16 : lure.want.x * .85 + .55, ty = 1.7, k = clamp((sy - eye.y) / (ty - eye.y), .001, 1), sx = mix(eye.x, tx, k), sz = near ? eye.z - .04 : mix(eye.z, PZ + .5, k), buzz = H && !H.rest ? sin(t * 90) * (.0020 * H.pull + .010 * H.strain) : 0, sag = slack * min(.10, (sy - eye.y) * .16)
+      const sy = .012 + (ice() ? 0 : abs(waveHeight(eye.x, eye.z)) + .01), near = !H && held?.on, tx = near ? eye.x + .16 : lure.want.x * .85 + .55, ty = 1.7, k = clamp((sy - eye.y) / (ty - eye.y), .001, 1), sx = mix(eye.x, tx, k), sz = near ? eye.z - .04 : mix(eye.z, PZ + .5, k), buzz = H && !H.rest ? sin(t * 90) * (.0020 * H.pull + .010 * H.strain) : 0, sag = slack * min(.10, (sy - eye.y) * .16)
       if (ice()) { const s = .004 * sin(t * 1.1) + buzz; for (let i = 0; i < 4; i++) { const u = i / 3; line.pts[i].set(mix(eye.x, HX, u) + s * sin(PI * u), mix(eye.y, .0, u), mix(eye.z, PZ, u)) } return line.update() }
       line.pts[0].copy(eye); line.pts[1].set(mix(eye.x, sx, .33) - sag + buzz, mix(eye.y, sy, .33), mix(eye.z, sz, .33)); line.pts[2].set(mix(eye.x, sx, .67) - sag * .7 - buzz, mix(eye.y, sy, .67), mix(eye.z, sz, .67)); line.pts[3].set(sx, sy, sz); line.update()
     }

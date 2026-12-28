@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { rng, waveGLSL } from './water.js'
+import { rng } from './water.js'
+import { waveGLSL } from './waves.js'
 import { floorY, n2, LOG, ROCKS } from './ground.js'
 import { makeWood } from './wood.js'
 import { paintFloor, TILE } from './litter.js'
@@ -135,9 +136,9 @@ function makeLilies(r) {
   } }
   const m = mat({
     fd: '', vd: waveGLSL + 'attribute vec4 sd;', v: `
-      vec2 c=M[3].xz;vec3 w=wave(c,uTime);
+      vec2 c=M[3].xz;vec3 w=wave(c);
       c=vec2(.012*sin(uTime*.31+sd.x*40.),.012*cos(uTime*.27+sd.y*40.));P.xz+=c;
-      vec3 wp=wave(P.xz,uTime);P.y+=mix(w.x,wp.x,.7)-.0015+(uMir>3.5?.0055+.009*uv.y*uv.y*uv.y*step(.62,sd.y)*sin(uv.x*3.+sd.x*20.):0.);N=normalize(N-vec3(wp.y,0.,wp.z)*.7);vX=sd;
+      vec3 wp=wave(P.xz);P.y+=mix(w.x,wp.x,.7)-.0015+(uMir>3.5?.0055+.009*uv.y*uv.y*uv.y*step(.62,sd.y)*sin(uv.x*3.+sd.x*20.):0.);N=normalize(N-vec3(wp.y,0.,wp.z)*.7);vX=sd;
       float gs=smoothstep(0.,.16,uPads*1.16-sd.x);vec3 o=vec3(M[3].x+c.x,P.y,M[3].z+c.y);P=o+(P-o)*gs*mix(1.,.72,clamp(-uPadAge,0.,1.))+vec3(0.,-.55*(1.-gs),0.);`,
     f: `
       if(uMir==2.){gl_FragColor=vec4(.94);return;}
@@ -174,7 +175,7 @@ function makeLilies(r) {
   const FLOWERS = [[-.95, -2.05], [-2.25, -2.95], [2.35, -3.15], [-1.7, -1.8], [-3.2, -4.3], [-.5, -5.4], ...(beds.length > 6 ? [[-.40, -1.0], [.60, -1.70], [-1.35, -1.75]] : [])].map(([x0, z0], i) => { for (let k = 0; ; k++) { const x = x0 + cos(k * 2.4) * .011 * k, z = z0 + sin(k * 2.4) * .011 * k; if (k > 300 || PADS.every(p => hypot(p.x - x, p.z - z) > p.R + .05)) { const c = roots.reduce((m, q) => hypot(q[0] - x, q[1] - z) < hypot(m[0] - x, m[1] - z) ? q : m); return { x, z, R: .85 + .25 * r(), yaw: r() * 6.28, kind: 0, s: .90 + .02 * i % .08, bx: c[0], bz: c[1] } } } })
   BLOOMS.push(...FLOWERS)
   g.add(instanced(flowerGeo(), mat({ vd: waveGLSL + 'uniform float uBloom;attribute vec2 ext;', v: `
-      float gs=smoothstep(0.,.16,uPads*1.16-.93),cl=mix(.26,1.,uBloom)*gs;vec2 c=M[3].xz;vec3 w=wave(c,uTime),o=vec3(M[3].x,w.x,M[3].z);c=vec2(.012*sin(uTime*.31+M[3].x*4.),.012*cos(uTime*.27+M[3].z*4.));o.xz+=c;
+      float gs=smoothstep(0.,.16,uPads*1.16-.93),cl=mix(.26,1.,uBloom)*gs;vec2 c=M[3].xz;vec3 w=wave(c),o=vec3(M[3].x,w.x,M[3].z);c=vec2(.012*sin(uTime*.31+M[3].x*4.),.012*cos(uTime*.27+M[3].z*4.));o.xz+=c;
       P=o+(P-vec3(M[3].x,0.,M[3].z))*vec3(cl,1.,cl);if(gs<.01)P=vec3(0.,9.,0.);vX=vec4(ext,uBloom,0.);`,
     f: `if(uMir==2.){gl_FragColor=vec4(.8);return;}
       float line=abs(fract(vUv.x*4.+.5)-.5),vein=smoothstep(.16,.02,line)*.5,t=vUv.y;
@@ -303,7 +304,7 @@ function makeFloating(r) {
   const m = mat({ solid: false, vd: waveGLSL + 'attribute vec4 sd;varying vec3 vT;', fd: 'varying vec3 vT;', v: `
       float on=step(sd.x,uFloat);vec3 o=M[3].xyz;vec3 l=P-o;
       if(sd.w<.5){ // afloat, pushed by the wind
-        o.x=mod(o.x+uDrift*(.7+.6*sd.y)*40.+7.,14.)-7.;o.xz+=.03*vec2(sin(uTime*.23+sd.y*40.),cos(uTime*.19+sd.z*40.));vec3 w=wave(o.xz,uTime);
+        o.xz=mod(o.xz+uDrift*.16*(.7+.6*sd.y)+vec2(7.,6.4),vec2(14.,7.2))-vec2(7.,6.4);l*=smoothstep(.0,.5,min(o.z+6.4,.8-o.z));o.xz+=.03*vec2(sin(uTime*.23+sd.y*40.),cos(uTime*.19+sd.z*40.));vec3 w=wave(o.xz);
         P=o+l*vec3(1.,.35,1.)+vec3(0.,w.x-.004,0.);N=normalize(vec3(-w.y,1.,-w.z)+(N-vec3(0.,1.,0.))*.4);
       }else{ // sinking: it slides from side to side and turns
         float k=fract(uTime*.011+sd.y),a=uTime*(.8+.5*sd.z)+sd.x*30.,ca=cos(.75*sin(a)),sa=sin(.75*sin(a)),y=a*.35,cy=cos(y),sy=sin(y);

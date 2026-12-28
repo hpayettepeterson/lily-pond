@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { U, glsl, FLOOR } from './water.js'
+import { waveHeight } from './waves.js'
 import { mat, bumpGLSL, onLayers, attr, join } from './mat.js'
 import { V, R, clamp, mix, ss, wrap, ease, pick, solid, solidBody, Tube, floorY, LOG, rippleAt } from './actors.js'
 import { Fish, School } from './fish.js'
@@ -25,6 +26,11 @@ export function web(toes, len, spread, cup = .15, hollow = .22) {
 }
 export const webF = (skin, toe, tr) => `float k=abs(fract(vUv.x+.5)-.5);float t=1.-smoothstep(.07,.17,k);alb=mix(${skin},${toe},t);tr=${tr}*(1.-t);gl=.3;`
 export const place = (o, p, yaw, pitch, roll = 0) => { o.position.copy(p); o.rotation.set(roll, yaw, pitch, 'YZX') }
+// An animal at the surface goes up and down with the waves and tilts with them. Deeper down, the water moves less. "back" and "front": the ends of the body, "side": half its width.
+export const ride = (o, back, front, side) => {
+  const p = o.pos, c = cos(o.yaw), s = sin(o.yaw), on = U.uIce.value > .5 || p.y < -.8 ? 0 : exp(5 * min(0, p.y + .08)), h = (d, w) => on && waveHeight(p.x + c * d + s * w, p.z - s * d + c * w), a = h(back, 0), b = h(front, 0), l = h(0, -side), r = h(0, side)
+  o.tilt = on * atan2(b - a, front - back); o.heel = -on * atan2(r - l, 2 * side); return (o.seat ||= V()).set(p.x, p.y + on * (a + b + l + r) / 4, p.z)
+}
 export const dirOf = (yaw, pitch, out) => out.set(cos(yaw) * cos(pitch), sin(pitch), -sin(yaw) * cos(pitch))
 export const eyeMat = (iris, pupil) => mat({ bulk: 2, f: `float r=length(vL.xy)/.5;float h=${pupil};vec3 i=${iris};alb=mix(vec3(.003),i,smoothstep(.0,.08,h));alb=mix(alb,vec3(.01),smoothstep(.86,.95,r));gl=.9;sil=0.;` })
 export const eyeball = (r, m) => { const e = new T.Mesh(new T.SphereGeometry(.5, 20, 14), m); e.scale.setScalar(r * 2); return e }
@@ -106,7 +112,7 @@ function makeLoon(W) {
     if (!L.under) L.pos.y += (y + .004 * sin(L.t * 2.2) - L.pos.y) * ease(dt, .25); else { solidBody(L.pos, t2, -.26, .46, .13, t3, -.05); L.pos.addScaledVector(t3, min(1, dt * 8)); if (R() < dt * (5 + 14 * power)) W.fx.add(t1.copy(L.pos).add(t3.set(R(-.15, .1), R(.02, .08), R(-.07, .07))), V(t2.x * .3, .1, t2.z * .3), R(.0012, .0042), 9, 0) }
     if (L.v > .9 && L.under) W.fry.scare(L.pos, .6)
     if (!L.under && freq && R() < dt * 1.4) rippleAt(L.pos.x - t2.x * .1, L.pos.z, .7)
-    place(body, L.pos, L.yaw, L.pitch, L.roll); body.updateMatrixWorld(); L.face += (face - L.face) * ease(dt, .10); L.look += (look - L.look) * ease(dt, .15); L.tall += (tall - L.tall) * ease(dt, .15); L.eye += (eye - L.eye) * ease(dt, .12)
+    const seat = ride(L, -.28, .25, .09); place(body, seat, L.yaw, L.pitch + L.tilt, L.roll + L.heel * .7); body.updateMatrixWorld(); L.face += (face - L.face) * ease(dt, .10); L.look += (look - L.look) * ease(dt, .15); L.tall += (tall - L.tall) * ease(dt, .15); L.eye += (eye - L.eye) * ease(dt, .12)
     // Neck: upright on the surface, dipped to peer, stretched in a dive.
     const up = L.under ? 0 : 1, F = L.face, st = L.under ? 1 : 0, bob = .012 * sin(L.stroke * 2 * PI - .6) * st, set = (p, x, yy, z) => p.set(x, yy, z).applyMatrix4(body.matrixWorld)
     const h = [mix(mix(.27, .40, F), .50 + bob + .05 * L.reach, st), mix(mix(.235, -.055, F), .012, st)], m = [mix(mix(.29, .355, F), .385, st), mix(mix(.12, .085, F), .030, st)], lk = L.look * F, up2 = .035 * L.tall * (1 - st) * (1 - F); h[1] += up2; m[1] += up2 * .5
@@ -170,7 +176,7 @@ function makeTurtle(W) {
     const wT = clamp(wrap(yawT - o.yaw) * 1.8, -1.2, 1.2); o.w += (wT - o.w) * ease(dt, .4); o.yaw += o.w * dt; o.pitch += (pT - o.pitch) * ease(dt, .6); o.roll += (clamp(-o.w * .25, -.4, .4) + .05 * sin(o.p * 2 * PI) - o.roll) * ease(dt, .3)
     o.v += (go - o.v) * ease(dt, .5); o.p += f * dt; dirOf(o.yaw, o.pitch, t2); o.pos.addScaledVector(t2, o.v * dt); if (o.m !== 'walk' && o.m !== 'sleep') { solid(o.pos, .06, t3, -.03); o.pos.addScaledVector(t3, min(1, dt * 6)) }
     if (o.m !== 'sleep') o.pos.y += .006 * sin(o.p * 4 * PI) * dt
-    place(shell, o.pos, o.yaw, o.pitch, o.roll); shell.updateMatrixWorld(); const set = (p, x, y, z) => p.set(x, y, z).applyMatrix4(shell.matrixWorld)
+    const seat = ride(o, -.07, .09, .05); place(shell, seat, o.yaw, o.pitch + o.tilt * .7, o.roll + o.heel * .7); shell.updateMatrixWorld(); const set = (p, x, y, z) => p.set(x, y, z).applyMatrix4(shell.matrixWorld)
     o.hy += (.035 * reachUp + level * .02 - o.hy) * ease(dt, .4); const sway = .010 * sin(o.age = (o.age || 0) + dt * .9)
     const tk = o.m === 'sleep' ? .030 : .030 * o.tuck; amp *= 1 - .8 * o.tuck; set(neck.pts[0], .05 - tk, 0, 0); set(neck.pts[1], .070 - tk, .002 + o.hy * .3, sway * .4); set(neck.pts[2], .080 - tk, .003 + o.hy * .7, sway * .8); set(neck.pts[3], .090 - tk, .003 + o.hy, sway); neck.up.set(0, 1, 0).applyQuaternion(shell.quaternion); neck.update()
     head.position.copy(neck.pts[3]); head.rotation.set(o.roll, o.yaw - sway * 8, o.pitch + o.hy * 5, 'YZX')
@@ -211,7 +217,7 @@ function makeFrog(W) {
     o.v += ((tgt && thrust ? .95 : 0) - o.v) * ease(dt, thrust ? .10 : .75); dirOf(o.yaw, o.pitch, t2); if (!rest) { o.pos.addScaledVector(t2, o.v * dt); solid(o.pos, .03, t3, -.03); o.pos.addScaledVector(t3, min(1, dt * 6)) }
     // Leg: 0 folded, 1 straight. Kick fast, glide long, fold slowly.
     const ext = rest ? 0 : K < .20 ? ss(K, 0, .20) : K < .55 ? 1 : 1 - ss(K, .55, .92); o.e = mix(o.e ?? 0, ext, ease(dt, .03)); o.rest = mix(o.rest ?? 1, rest, ease(dt, .3))
-    place(body, o.pos, o.yaw, o.pitch); body.updateMatrixWorld(); const set = (p, x, y, z) => p.set(x, y, z).applyMatrix4(body.matrixWorld)
+    const seat = ride(o, -.05, .06, .03); place(body, seat, o.yaw, o.pitch + o.tilt * .7, o.heel * .7); body.updateMatrixWorld(); const set = (p, x, y, z) => p.set(x, y, z).applyMatrix4(body.matrixWorld)
     const low = o.m === 'hide' || o.m === 'sleep' ? 1 : 0; o.low = mix(o.low ?? 0, low, ease(dt, .3))
     for (const { s, t, f } of hind) {
       const e = o.e, r = o.rest * (1 - o.low), sw = .006 * sin(o.t * .8 + s) * r + (K < .8 && rest ? .02 * sin(K * 4) : 0)
@@ -306,14 +312,14 @@ function makeStriders(scene, W) {
   seg(-.006, 0, .006, 0, .0012); for (const s of [-1, 1]) { seg(.001, 0, .010, s * .013, .0003); seg(-.002, 0, -.014, s * .012, .0003); seg(.004, 0, .010, s * .004, .0003); for (const [x, z] of [[.010, .013], [-.014, .012], [.010, .004]]) for (let k = 0; k < 6; k++) { const a = k / 6 * 2 * PI, b = (k + 1) / 6 * 2 * PI, r = .0022; v.push(x, 0, s * z, x + cos(a) * r, 0, s * z + sin(a) * r, x + cos(b) * r, 0, s * z + sin(b) * r) } }
   g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(v.map((_, i) => i % 3 === 1 ? -1 : 0), 3)); g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2))
   const m = new T.InstancedMesh(g, mat({ f: `if(uMir==2.){gl_FragColor=vec4(.8);return;}alb=vec3(.02,.016,.010);gl=.1;` }), n), o = new T.Object3D(); m.frustumCulled = false; m.layers.enable(2); scene.add(m)
-  let way = 0
+  let way = 0, calm = 1
   const near = s => { // how near an animal at the surface is, from 0 to 1
     let u = 0; for (const b of W.room.all) if (b.here && b.o.pos.y > -.22) for (let i = 1; i < b.ends.length; i++) {
       const p = b.ends[i - 1], x = b.ends[i].x - p.x, z = b.ends[i].z - p.z, k = clamp(((s.x - p.x) * x + (s.z - p.z) * z) / (x * x + z * z + 1e-9), 0, 1), dx = s.x - p.x - x * k, dz = s.z - p.z - z * k, q = 1 - (hypot(dx, dz) - b.r) / (.20 + .4 * (b.o.v || 0)); if (q > u) { u = q; way = atan2(-dz, dx) }
     }
     return min(u, 1)
   }
-  return { mesh: m, L, step(dt) { if (!m.visible) return; L.forEach((s, i) => { s.w -= dt; s.f -= dt; const u = near(s); if (u > 0 && s.f < 0) { s.a = way + R(-.35, .35); s.v = .55 + .7 * u; s.f = R(.10, .22); s.w = R(.5, 1.6); rippleAt(s.x, s.z, .2) } if (s.w < 0) { s.w = R(.5, 3.5); s.v = R(.25, .6); s.a += R(-.9, .9); if (hypot(s.x, s.z + 1.9) > 1.3) s.a = atan2(-(-1.9 - s.z), -s.x); rippleAt(s.x, s.z, .16) } s.v *= exp(-dt * 4.5); s.x += cos(s.a) * s.v * dt; s.z -= sin(s.a) * s.v * dt; o.position.set(s.x, -.0015, s.z); o.rotation.y = s.a; o.scale.setScalar(s.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix) }); m.instanceMatrix.needsUpdate = true } }
+  return { mesh: m, L, step(dt) { if (!m.visible) return; calm += ((U.uSea.value.x + U.uSea.value.y > .13 ? 0 : 1) - calm) * ease(dt, 4); /* in wind they go to a quiet place at the shore */ L.forEach((s, i) => { s.w -= dt; s.f -= dt; const u = near(s); if (u > 0 && s.f < 0) { s.a = way + R(-.35, .35); s.v = .55 + .7 * u; s.f = R(.10, .22); s.w = R(.5, 1.6); rippleAt(s.x, s.z, .2) } if (s.w < 0) { s.w = R(.5, 3.5); s.v = R(.25, .6); s.a += R(-.9, .9); if (hypot(s.x, s.z + 1.9) > 1.3) s.a = atan2(-(-1.9 - s.z), -s.x); rippleAt(s.x, s.z, .16) } s.v *= exp(-dt * 4.5); s.x += cos(s.a) * s.v * dt; s.z -= sin(s.a) * s.v * dt; o.position.set(s.x, waveHeight(s.x, s.z) - .0015, s.z); o.rotation.y = s.a; o.scale.setScalar(s.s * (calm < .02 ? 1e-4 : calm)); o.updateMatrix(); m.setMatrixAt(i, o.matrix) }); m.instanceMatrix.needsUpdate = true } }
 }
 
 export function makeCreatures(scene, W) {
