@@ -18,7 +18,7 @@ export function makeSurface(mirrorTex, mirrorMat) {
         vec3 c=mix(vec3(1.12,1.12,1.05),vec3(.34,.60,1.),smoothstep(.0,.9,e))*uSkyCol*1.55;
         float mu=max(dot(d,uSunAir),0.);
         c+=uSunCol*(.35*pow(mu,10.)+1.1*pow(mu,90.)+26.*smoothstep(.9994,.9999,mu));
-        float cl=texture2D(tNoise,d.xz/(d.y+.25)*.11-uDrift*.0018).r;
+        float cl=texture2D(tNoise,d.xz/(d.y+.25)*.11-uDrift*.0010).r;
         c=mix(c,uSkyCol*2.7+uSunCol*.25,smoothstep(.5,.72,cl)*min(1.,uCloud*2.2+.15)*.6*smoothstep(.1,.4,e));
         c=mix(c,uSkyCol*mix(1.5,.95,uRain)*(.62+.75*cl),smoothstep(.5,1.,uCloud));c*=mix(1.,.20,uNight);
         // Shoreline trees: pine and maple against the sky.

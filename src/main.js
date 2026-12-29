@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { U, Caustics, MASK } from './water.js'
-import { Ripples, clock } from './waves.js'
+import { Ripples, flow } from './waves.js'
 import { World } from './world.js'
 import { makeSurface, makeBackdrop } from './surface.js'
 import { makePond } from './pond.js'
@@ -48,11 +48,11 @@ function draw() {
   if (dirty) { dirty = false; resize() }
   // On a phone, the two mirror pictures are drawn in turn. After a new size, both are drawn.
   const low = !hand || whole || turns % 2 === 0, high = !hand || whole || turns % 2 === 1; if (!whole) turns++; whole = false
-  U.uTime.value = t; clock(t); if (cut.low) post.part(part(post.h)); if (mode?.draw) return mode.draw(t)
+  U.uTime.value = t; if (cut.low) post.part(part(post.h)); if (mode?.draw) return mode.draw(t)
   cam.position.set(.012 * Math.sin(t * .23), -1.12 + .010 * Math.sin(t * .31), .012 * Math.sin(t * .17)); cam.rotation.set(.25 + .003 * Math.sin(t * .27), look + .004 * Math.sin(t * .19), .003 * Math.sin(t * .21), 'XYZ'); cam.updateMatrixWorld()
   if (q.has('free') || q.has('follow')) life.freeCam?.(cam)
   U.uGlass.value = 0; mode?.camera?.(cam, t); mode?.before?.()
-  caustics.render(gl); ripples.render(gl, t)
+  caustics.render(gl); ripples.render(gl)
   gl.setClearColor(0, 0)
   if (low) { U.uMir.value = 2; U.tMask.value = blank; gl.setRenderTarget(maskRT); gl.clear(); gl.render(scene, maskCam); U.tMask.value = maskRT.texture }
   // Mirrored eye above the surface for total internal reflection
@@ -71,7 +71,7 @@ function fade(f) {
   canvas.after(c); f(); for (let i = 0; i < 6; i++) relight(1)
   requestAnimationFrame(() => requestAnimationFrame(() => { c.style.opacity = 0; setTimeout(() => c.remove(), 1000) }))
 }
-function step(dt) { t += dt; U.uTime.value = t; relight(dt); if (clearView) clearView(); mode?.step?.(dt, t); life.step(dt, t); mode?.after?.(dt, t) }
+function step(dt) { t += dt; U.uTime.value = t; flow(dt); relight(dt); if (clearView) clearView(); mode?.step?.(dt, t); life.step(dt, t); mode?.after?.(dt, t) }
 const change = (k, v) => { if (k === 'season') turn(v); else world.set(k, v) }
 const mode = idea?.({ scene, cam, mirCam, gl, life, world, post, fin, canvas, q, change, turn, fade, relight, manual, get t() { return t } })
 if (mode?.cut) { cut = mode.cut; dirty = true }

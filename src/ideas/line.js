@@ -11,7 +11,7 @@ import { animals, el, clock } from './bar.js'
 const { sin, cos, tan, PI, max, min, abs, exp } = Math, atan = (y, x = 1) => Math.atan2(y, x)
 
 // The eye at the water line: the pond below and the shore above in one picture.
-const EYE = .075, YAW = -.10
+const EYE = .075, YAW = -.10, SOFT = .025
 
 const airGLSL = shore => /* glsl */`
 uniform sampler2D tShore,tBare;uniform float uAlt,uCover,uFog,uMoon,uMilky,uLod;uniform vec2 uLimb;uniform mat3 uStar;
@@ -30,7 +30,7 @@ vec3 heaven(vec3 d,float fine){
   float r=acos(clamp(mu,-1.,1.));
   if(n<.5)c+=S*22.*smoothstep(.0068,.0050,r)*(1.-uFog);
   // clouds
-  vec2 q=d.xz/(e+.10)*vec2(.62,.62)-uDrift*.012;float a=cloud(q),b=cloud(q+sh*.16);
+  vec2 q=d.xz/(e+.10)*vec2(.62,.62)-uDrift*.006;float a=cloud(q),b=cloud(q+sh*.16);
   float lim=mix(.72,.40,uCover),dens=smoothstep(lim,lim+.15,a)*smoothstep(.0,.05,e)*smoothstep(.08,.22,uCover),lit=clamp(.62+(a-b)*4.2,0.,1.4);
   vec3 white=S*.34*lit+uSkyCol*(.85+.45*lit),grey=uSkyCol*(.78+.30*smoothstep(.35,.62,a));
   white+=low*vec3(.9,.36,.16)*side*lit*B;
@@ -98,6 +98,8 @@ export function line({ scene, cam, gl, post, life, world, change, canvas }) {
   const W = life.W, s = paintShore(), A = { tShore: { value: s.full }, tBare: { value: s.bare }, uStar: { value: new T.Matrix3() }, uMilky: { value: 0 }, uLod: { value: 1.6 }, uAlt: { value: .5 }, uCover: { value: 0 }, uFog: { value: 0 }, uMoon: { value: .9 }, uLimb: { value: new T.Vector2(1, 0) }, uSlab: { value: new T.Vector2() } }
   const air = new T.PerspectiveCamera(70, 1, .05, 400), mir = new T.PerspectiveCamera(), M = new T.Matrix4(); air.layers.set(3); air.layers.enable(4); mir.layers.set(3)
   const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter }), mr = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 2 })
+  // A film makes quick water a little soft. So the water of the last picture stays for a moment ("last"), and only the water: "uKeep" is its part in the new picture.
+  const last = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter }), soft = { tLast: { value: last.texture }, uKeep: { value: 0 }, uSize: { value: new T.Vector2(4, 4) } }; let was = -1
   const snowTop = 'uniform vec2 uSlab;float snowTop(vec2 p){float w=p.y+.7*sin(p.x*.41),a=.5+.24*sin(w*1.05+p.x*.33)+.14*sin(p.x*1.27-w*.62+2.1)+.09*sin(p.x*2.9+w*1.7+.6)+.035*sin(p.x*6.3-w*4.1);return uSlab.y*(.62+.72*a);}' // drifts: the same height for the cut and for the surface behind it
   const vert = 'varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}', uni = { ...U, ...A }
 
@@ -109,10 +111,10 @@ export function line({ scene, cam, gl, post, life, world, change, canvas }) {
 
   // The water from above: rings of small squares, finer near the eye.
   const g = new T.BufferGeometry(), P = [], I = [], NR = 170, NA = 150; for (let i = 0; i <= NR; i++) { const r = .25 * 560 ** (i / NR); for (let j = 0; j <= NA; j++) { const a = (j / NA - .5) * 2.7; P.push(sin(a) * r, 0, -cos(a) * r); if (i < NR && j < NA) { const k = i * (NA + 1) + j; I.push(k, k + 1, k + NA + 1, k + 1, k + NA + 2, k + NA + 1) } } } g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I)
-  const top = new T.Mesh(g, new Paint({ uniforms: { ...uni, tMir: { value: mr.texture }, uMirM: { value: M }, uRip: U.uRip }, side: T.DoubleSide,
-    vertexShader: glsl + waveGLSL + snowTop + 'varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;float d=length(vW.xz);if(uIce<.5)vW.y+=wave(vW.xz).x*smoothstep(26.,6.,d);else vW.y+=snowTop(vW.xz);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
+  const top = new T.Mesh(g, new Paint({ uniforms: { ...uni, ...soft, tMir: { value: mr.texture }, uMirM: { value: M }, uRip: U.uRip }, side: T.DoubleSide,
+    vertexShader: glsl + waveGLSL + snowTop + 'varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;float d=length(vW.xz);if(uIce<.5){float l;vW.y+=waves(vW.xz,vW.xz*.038,vec2(-vW.z,vW.x)*.018,l).x*smoothstep(26.,6.,d);}else vW.y+=snowTop(vW.xz);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
     fragmentShader: glsl + waveGLSL + ripGLSL + snowTop + airGLSL(s) + `
-      varying vec3 vW;uniform sampler2D tMir;uniform mat4 uMirM;uniform vec4 uRip[8];
+      varying vec3 vW;uniform sampler2D tMir;uniform mat4 uMirM;uniform vec4 uRip[8];uniform float uGlass,uKeep;uniform sampler2D tLast;uniform vec2 uSize;
       vec2 rings(vec2 q,float t){vec2 s=vec2(0.);for(int i=0;i<4;i++){float f=float(i),cs=.15+.05*f;vec2 g=q/cs+f*7.3,id=floor(g);float h=hash(id+f*31.),tt=t*(1.05+.3*h)+h*9.,n=floor(tt),a=fract(tt);float on=step(hash(id*1.7+n*3.1+f),.12+uRain*.85);vec2 c=vec2(hash(id+n*1.3+f),hash(id+n*2.7+f+5.))*.5+.25,o=(fract(g)-c)*cs;float r=length(o),R=a*cs*.55,b=exp(-pow((r-R)/(.007+.010*a),2.));s+=o/max(r,1e-3)*b*sin((r-R)*300.)*on*(1.-a);}return s;}
       void main(){
         vec3 ray=vW-cameraPosition;float d=length(ray);ray/=d;vec2 q=vW.xz;
@@ -123,7 +125,7 @@ export function line({ scene, cam, gl, post, life, world, change, canvas }) {
           vec3 ice=mix(vec3(.10,.115,.105)*L*(.7+.6*n),view(R,0.,1.5),F*.72);float ck=abs(texture2D(tNoise,q*.12).b-.5);ice+=L*.16*smoothstep(.006,.0,ck);
           vec4 pr=uMirM*vec4(vW,1.);vec4 m=texture2D(tMir,pr.xy/pr.w*.5+.5);ice=mix(ice,m.rgb,m.a*F*.7);
           vec3 c=mix(ice,snow,sn)*mix(1.,.42,smoothstep(35.,125.,d));gl_FragColor=vec4(mix(c,uSkyCol*1.18,(1.-exp(-d*.035))*uFog),1.);return;}
-        vec3 w=wave(q);vec2 sl=w.yz,b=along(q);float fine=exp(-d*.40);
+        float lost;vec3 w=waves(q,dFdx(q),dFdy(q),lost);vec2 sl=w.yz,b=along(q);float fine=exp(-d*.40);
         sl+=fine*.05*(texture2D(tNoise,q*2.3+vec2(uTime*.05,uTime*.031)).rg-.5+texture2D(tNoise,q*4.4-vec2(uTime*.06,-uTime*.043)).ba-.5);
         // Gusts darken the water in patches. With a wind from the land, the water near the shore stays smoother than the open pond.
         float lee=mix(uSea.w,1.,smoothstep(5.,60.,d)),cat=gust(b)*lee,rs=uSea.y*cat;if(d<16.)sl+=back(ripple(b))*rs*(.75+3.*max(0.,dot(sl,uDir)))*exp(-d*.12);
@@ -132,7 +134,7 @@ export function line({ scene, cam, gl, post, life, world, change, canvas }) {
         for(int i=0;i<8;i++){float age=uTime-uRip[i].z;if(age<0.||age>7.)continue;vec2 o=q-uRip[i].xy;float r=length(o),front=age*.34,b=exp(-pow((r-front)/(.05+.05*age),2.));sl+=o/max(r,.01)*b*sin((r-front)*52.)*uRip[i].w*.24*exp(-age*.6)/(1.+r*1.5);}
         float far=smoothstep(2.,16.,d),f=mix(1.,.10,smoothstep(1.5,18.,d))*(1.-.92*smoothstep(12.,40.,d));sl*=f;
         // Waves too small to see from here: they make the reflection wide and dark.
-        float sg=(.030+.03*uRain)*far+sqrt(uSea.x*uSea.x*(1.-f*f)*lee*lee+rs*rs*mix(.05,1.,smoothstep(.6,5.,d)));
+        float sg=(.030+.03*uRain)*far+sqrt((uSea.x*uSea.x*(1.-f*f)+lost*f*f)*lee*lee+rs*rs*mix(.05,1.,smoothstep(.6,5.,d)));
         vec3 N=normalize(vec3(-sl.x,1.,-sl.y));float ci=max(dot(-ray,N),.012),rough=max(0.,sg-.05),F=.02+.98*pow(1.-min(1.,ci+rough*.62),5.);F*=mix(1.,.88,smoothstep(3.,40.,d));
         vec3 R=reflect(ray,N);float wide=fwidth(R.y);R.y=abs(R.y)+.0025;R=normalize(R);
         float bl=max(.7+1.6*far,min(6.,.5*log2(1.+pow(wide/max(fwidth(ray.y),1e-5),2.))));sg=sqrt(sg*sg+.10*wide*wide); // steep water shows much of the shore in one point of the picture: there the reflection is softer
@@ -143,8 +145,8 @@ export function line({ scene, cam, gl, post, life, world, change, canvas }) {
         vec3 T=refract(ray,N,.75),body=(uSkyCol*1.5+uSunCol*.62*max(uSunAir.y,0.))*vec3(.026,.0155,.0055)*(1.+.8*max(dot(T,-uSun),0.));
         vec3 c=mix(body,re,F);
         float hz=1.-exp(-d*.030);c=mix(c,uSkyCol*1.18,hz*uFog*.96);
-        if(uSnowfall>.01)c+=uSkyCol*.0;
-        gl_FragColor=vec4(c,1.);
+        if(-dot(vW.xz-cameraPosition.xz,normalize(vec2(viewMatrix[0][2],viewMatrix[2][2])))<uGlass)discard; // this water is on the near side of the glass
+        gl_FragColor=vec4(uKeep>0.?mix(c,texture2D(tLast,gl_FragCoord.xy/uSize).rgb,uKeep):c,1.);
       }` }))
   for (const m of [dome, top, stars]) { m.frustumCulled = false; m.layers.set(4); scene.add(m) }
 
@@ -202,7 +204,8 @@ export function line({ scene, cam, gl, post, life, world, change, canvas }) {
 
   // A bald eagle circles over the far trees, now and then.
   const ea = eagle(), E = { t: 0, on: 0, wait: 25, b: 0 }; ea.layers.set(3); ea.visible = false; scene.add(ea)
-  const v2 = new T.Vector2(), up = new T.Euler(0, 0, 0, 'YXZ'); let pd = .6, B0 = .5
+  const copy = new T.Scene(); { const m = new T.Mesh(tri, new Paint({ uniforms: { t: { value: rt.texture } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 u;uniform sampler2D t;void main(){gl_FragColor=vec4(textureLod(t,u,0.).rgb,1.);}' })); m.frustumCulled = false; copy.add(m) }
+  const v2 = new T.Vector2(); let pd = .6, B0 = .5
   const can = () => W.here.eagle && W.dark < .6 && world.w.fog < .5 && world.w.rain < .5, P0 = ea.position, fly = (s = Math.random() < .5 ? -1 : 1) => { if (can() && !E.on) { E.on = 1; E.t = 16; E.s = s } }
   return {
     cut: { low: .64, mirror: [.28, .58], high: .38 }, targets: [rt, mr], start: {}, barAt: 'bottom', // only these parts of the pictures are seen
@@ -224,11 +227,11 @@ export function line({ scene, cam, gl, post, life, world, change, canvas }) {
     // the lower half: the eye just under the surface, looking slightly down
     camera(c, t) { const p = c.aspect < 1 ? -.02 : -.035; U.uGlass.value = U.uIce.value > .5 ? 0 : .62; c.position.set(.010 * sin(t * .23), -.075, .010 * sin(t * .17)); c.rotation.set(p, YAW + .003 * sin(t * .19), 0, 'YXZ'); c.updateMatrixWorld() },
     over(t, high = true, from = 0) {
-      gl.getDrawingBufferSize(v2); if (post.out) v2.set(post.out.width, post.out.height); Q.uGrain.value = post.out ? 0 : 1; const w = v2.x, h = v2.y; if (rt.width !== w || rt.height !== h) { rt.setSize(w, h); mr.setSize(w >> 1, h >> 1) } const ice = U.uIce.value > .5 ? world.env.ice : 0, y1 = h * from * (ice ? .3 : 1) | 0; rt.scissorTest = from > 0; rt.scissor.set(0, y1, w, h - y1) // bright snow shines over its edge, so it needs a larger part
+      gl.getDrawingBufferSize(v2); if (post.out) v2.set(post.out.width, post.out.height); Q.uGrain.value = post.out ? 0 : 1; const w = v2.x, h = v2.y; if (rt.width !== w || rt.height !== h) { rt.setSize(w, h); mr.setSize(w >> 1, h >> 1); last.setSize(w, h); soft.uSize.value.set(w, h); was = -1 } const ice = U.uIce.value > .5 ? world.env.ice : 0, y1 = h * from * (ice ? .3 : 1) | 0; rt.scissorTest = from > 0; rt.scissor.set(0, y1, w, h - y1) // bright snow shines over its edge, so it needs a larger part
       const half = cam.fov * PI / 360; pd = ice ? 1.9 : .62
       // The line lies a little above the middle of the picture. From that follows how far the upper eye looks down.
       const y0 = .10 * tan(half), eye = EYE + (ice ? .02 + .21 * world.env.snow : 0), pitch = -atan(eye / pd) - atan(y0)
-      air.fov = cam.fov; air.aspect = cam.aspect; air.updateProjectionMatrix(); air.position.set(cam.position.x, eye + (ice ? 0 : .35 * waveHeight(0, -.3)), cam.position.z); air.rotation.set(pitch, cam.rotation.y, .0022 * sin(t * .5), 'YXZ'); air.updateMatrixWorld()
+      air.fov = cam.fov; air.aspect = cam.aspect; air.updateProjectionMatrix(); air.position.set(cam.position.x, eye, cam.position.z); air.rotation.set(pitch, cam.rotation.y, .0022 * sin(t * .5), 'YXZ'); air.updateMatrixWorld()
       mir.position.set(air.position.x, -air.position.y, air.position.z); mir.rotation.set(-air.rotation.x, air.rotation.y, -air.rotation.z, 'YXZ'); mir.fov = air.fov; mir.aspect = air.aspect; mir.near = .05; mir.far = 400; mir.updateProjectionMatrix(); mir.updateMatrixWorld(); M.multiplyMatrices(mir.projectionMatrix, mir.matrixWorldInverse)
       A.uAlt.value = world.alt ?? .5; A.uCover.value = world.w.cloud; A.uFog.value = world.w.fog; A.uMoon.value = world.season === 'now' ? world.moon?.lit ?? .9 : .95
       limb(A.uLimb.value, world.sunDir, U.uSunAir.value) // the bright side of the moon points to the sun
@@ -239,7 +242,9 @@ export function line({ scene, cam, gl, post, life, world, change, canvas }) {
       // light above the ice is not weakened by the ice
       const pass = U.uPass.value; U.uSkyCol.value.multiplyScalar(1 / pass); const mirMode = U.uMir.value
       if (high) { U.uMir.value = 5; gl.setRenderTarget(mr); gl.setClearColor(0, 0); gl.clear(); gl.render(scene, mir) }
+      const gone = t - was; was = ice ? -1 : t; soft.uKeep.value = ice || !(gone > 0 && gone < .2) ? 0 : Math.exp(-gone / SOFT)
       U.uMir.value = 4; gl.setRenderTarget(rt); gl.clear(); gl.render(scene, air)
+      if (!ice) { const top = min(h, h * (.5 + .5 * tan(-pitch) / tan(half)) + 8 | 0); last.scissorTest = true; last.scissor.set(0, y1, w, max(1, top - y1)); gl.setRenderTarget(last); gl.render(copy, qc) }
       U.uMir.value = mirMode; gl.setRenderTarget(post.out); gl.render(quad, qc); U.uSkyCol.value.multiplyScalar(pass)
     }
   }

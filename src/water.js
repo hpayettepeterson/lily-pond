@@ -34,6 +34,7 @@ function volume(r) {
 
 export const MASK = 14 // metres covered by the light mask on the surface
 export const CAU = 3.2 // metres per caustic tile
+export const PACE = .75 // the speed of the waves; 1 is the speed of real ones. From so near, and without the soft movement of a film, that looks like a film that runs too fast
 const v3 = (x, y, z) => new T.Vector3(x, y, z)
 export const U = {
   uTime: { value: 0 }, uMir: { value: 0 },
@@ -182,7 +183,7 @@ export class Caustics {
     const m = new T.Mesh(g, new T.ShaderMaterial({
       uniforms: { uTime: U.uTime, uWave: U.uWave }, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor,
       vertexShader: `uniform float uTime;varying vec2 a,b;${causticGLSL}
-        void main(){vec2 q=position.xy*${CAU.toFixed(1)};vec3 w=wave(q,uTime);
+        void main(){vec2 q=position.xy*${CAU.toFixed(1)};vec3 w=wave(q,uTime*${PACE.toFixed(2)});
         vec2 off=w.yz*.25*1.25*1.9;a=q;b=q+off;gl_Position=vec4(b/${CAU.toFixed(1)}*2.,0.,1.);}`,
       fragmentShader: `varying vec2 a,b;void main(){float A=length(cross(vec3(dFdx(a),0.),vec3(dFdy(a),0.))),B=length(cross(vec3(dFdx(b),0.),vec3(dFdy(b),0.)));gl_FragColor=vec4(vec3(clamp(A/max(B,1e-9),0.,9.)),1.);}`
     }))
